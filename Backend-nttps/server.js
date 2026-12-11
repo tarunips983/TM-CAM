@@ -4,20 +4,18 @@ import express from "express";
 import cors from "cors";
 import multer from "multer";
 import path from "path";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import nodemailer from "nodemailer";
+
 import cron from "node-cron";
 import { createClient } from "@supabase/supabase-js";
-import { createRequire } from "module";
-import { randomInt, timingSafeEqual } from "crypto";
-const require = createRequire(import.meta.url);
-const pdf = require("pdf-parse");
+import { workspaceRoutes } from "./workspace.js";
+import { registerCodeRoutes } from "./auth-codes.js";
 import Tesseract from "tesseract.js";
 import fetch from "node-fetch";
 import * as cheerio from "cheerio";
 import { ObjectId } from "mongodb";
-import { connectMongo, getBucket } from "./mongodb.js";
+import { getBucket } from "./mongodb.js";
 import { uploadBuffer, deleteFile as deleteMongoFile } from "./helpers/gridfs.js";
 
 
@@ -25,7 +23,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 
 const app = express();
 app.set("trust proxy", 1);
-await connectMongo();
+
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
@@ -149,31 +147,6 @@ pending_users:
 // ---------------------------------------------
 // EMAIL SETUP
 // ---------------------------------------------
-const EMAIL_USER = process.env.EMAIL_USER;
-const EMAIL_PASS = process.env.EMAIL_PASS;
-
-import { fileURLToPath } from "url";
-
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 465,
-  secure: true,
-  auth: { user: EMAIL_USER, pass: EMAIL_PASS },
-});
-transporter.verify((err, success) => {
-    if (err) {
-        console.error("SMTP Verify Error:", err);
-    } else {
-        console.log("SMTP Connected");
-    }
-});
-// ---------------------------------------------
-// AUTHENTICATION MIDDLEWARE (same JWT logic)
-// ---------------------------------------------
 const JWT_SECRET = process.env.JWT_SECRET;
 
 if (!JWT_SECRET || JWT_SECRET.length < 6) {
@@ -219,7 +192,7 @@ function clearLoginAttempts(req) {
 
 function passwordResetRateLimit(req, res, next) {
   const email = normalizeEmail(req.body?.email);
-  const key = `${clientIp(req)}:${email}`;
+  const key = `${req.path}:${clientIp(req)}:${email}`;
   const now = Date.now();
   const request = passwordResetRequests.get(key);
 
@@ -251,25 +224,13 @@ function isStrongPassword(value) {
     /[^A-Za-z0-9]/.test(value);
 }
 
-function createOtp() {
-  return randomInt(100000, 1000000).toString();
-}
-
-function otpMatches(expected, received) {
-  if (typeof expected !== "string" || typeof received !== "string" || expected.length !== received.length) {
-    return false;
-  }
-
-  return timingSafeEqual(Buffer.from(expected), Buffer.from(received));
-}
-
 function authenticateToken(req, res, next) {
   const authHeader = req.headers["authorization"];
   const token = authHeader && authHeader.split(" ")[1];
   if (!token) return res.status(401).json({ message: "Unauthorized" });
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) return res.status(403).json({ message: "Invalid token" });
+    if (err) return res.status(401).json({ message: "Session expired. Sign in again." });
     req.user = user;
     next();
   });
@@ -317,16 +278,35 @@ function mapNoteRow(row) {
 // RECORD ROUTES (use Supabase instead of data.json)
 // =================================================================
 
+const publicRoutes = new Set(["/login","/register-send-otp","/register-verify","/password-reset-send-otp","/password-reset"]);
+app.use((req,res,next) => {
+  if (publicRoutes.has(req.path) && req.method === "POST") return next();
+  authenticateToken(req,res,() => {
+    res.set("Cache-Control","private, no-store");
+    const editingRegister = /^\/(records|estimates|workflow|work-actions|upload|cl|daily-progress)(\/|$)/.test(req.path);
+    if (editingRegister && !["GET","HEAD"].includes(req.method) && req.user.role !== "admin")
+      return res.status(403).json({message:"Administrator access is required to change office records."});
+    next();
+  });
+});
+app.use("/uploads", express.static(new URL("./uploads/", import.meta.url).pathname, {index:false}));
+workspaceRoutes(app, supabase, mapRecordRow);
+
+async function activeRows(table) {
+  const rows = [];
+  for (let start=0;;start+=500) {
+    const {data,error} = await supabase.from(table).select("*")
+      .or("is_deleted.is.null,is_deleted.eq.false").order("id",{ascending:false}).range(start,start+499);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 500) return rows;
+  }
+}
+
 // Get all non-deleted records
 app.get("/records", async (req, res) => {
   try {
-    const { data, error } = await supabase
-      .from("records")
-      .select("*")
-      .eq("is_deleted", false)
-      .order("id", { ascending: false });
-
-    if (error) throw error;
+    const data = await activeRows("records");
 
     const mapped = data.map(mapRecordRow);
     res.json(mapped);
@@ -388,7 +368,7 @@ async function safeDeleteMongoFile(value) {
 
 app.get(`${PDF_ROUTE_PREFIX}/:id`, async (req, res) => {
   try {
-    const bucket = getBucket();
+    const bucket = await getBucket();
     const fileId = extractMongoFileId(req.params.id);
     if (!fileId) return res.status(400).json({ error: "Invalid file id" });
 
@@ -636,13 +616,7 @@ app.post("/estimates", async (req, res) => {
 -------------------------------------------- */
 app.get("/estimates", async (req, res) => {
   try {
-    const { data, error } = await supabase
-      .from("estimates")
-      .select("*")
-      .eq("is_deleted", false)
-      .order("id", { ascending: false });
-
-    if (error) throw error;
+    const data = await activeRows("estimates");
 
     res.json(data);
   } catch (err) {
@@ -1099,144 +1073,7 @@ app.post("/daily-progress/batch-import", authenticateToken, async (req, res) => 
 // USER AUTH (store users in Supabase table, JWT handled here)
 // =================================================================
 
-const pendingVerifications = new Map();
-const pendingPasswordResets = new Map();
-
-app.post("/register-send-otp", async (req, res) => {
-  try {
-    const { password, inviteCode } = req.body;
-    const email = normalizeEmail(req.body.email);
-
-    if (!email || !isStrongPassword(password) || inviteCode !== process.env.REGISTRATION_INVITE_CODE) {
-      return res.status(400).json({ message: "Invalid data" });
-    }
-
-    // Check if user already exists
-    const { data: existing, error: checkError } = await supabase
-      .from("users")
-      .select("id")
-      .eq("email", email);
-
-    if (checkError) throw checkError;
-    if (existing && existing.length > 0) {
-      return res.status(409).json({ message: "Already registered" });
-    }
-
-    const otp = createOtp();
-    const passwordHash = await bcrypt.hash(password, 10);
-
-    pendingVerifications.set(email, {
-      email,
-      passwordHash,
-      otp,
-      expires: Date.now() + 10 * 60 * 1000,
-    });
-
-    await transporter.sendMail({
-      from: EMAIL_USER,
-      to: email,
-      subject: "Verification Code",
-      text: `Your OTP is ${otp}`,
-    });
-
-    res.json({ message: "OTP sent" });
-  } catch (err) {
-    console.error("register-send-otp error:", err);
-    res
-      .status(500)
-      .json({ message: "Email sending or DB check failed", error: err.toString() });
-  }
-});
-
-app.post("/register-verify", async (req, res) => {
-  const email = normalizeEmail(req.body.email);
-  const { otp } = req.body;
-
-  try {
-    const pending = pendingVerifications.get(email);
-    if (!pending || !otpMatches(pending.otp, otp) || pending.expires < Date.now()) {
-      return res.status(400).json({ message: "Invalid or expired OTP" });
-    }
-
-    const { error } = await supabase.from("users").insert({
-      email,
-      password_hash: pending.passwordHash,
-    });
-
-    if (error) throw error;
-
-    pendingVerifications.delete(email);
-
-    res.json({ message: "Registration complete" });
-  } catch (err) {
-    console.error("register-verify error:", err);
-    res.status(500).json({ message: "Registration failed", error: err.toString() });
-  }
-});
-
-app.post("/password-reset-send-otp", passwordResetRateLimit, async (req, res) => {
-  try {
-    const email = normalizeEmail(req.body.email);
-    if (!email) {
-      return res.status(400).json({ message: "Enter a valid email address." });
-    }
-
-    const { data: user, error } = await supabase
-      .from("users")
-      .select("id")
-      .eq("email", email)
-      .maybeSingle();
-
-    if (error) throw error;
-
-    // Keep the response identical whether or not the account exists.
-    if (user) {
-      const otp = createOtp();
-      pendingPasswordResets.set(email, {
-        otp,
-        expires: Date.now() + 10 * 60 * 1000,
-      });
-
-      await transporter.sendMail({
-        from: EMAIL_USER,
-        to: email,
-        subject: "Password Reset Code",
-        text: `Your password reset code is ${otp}. It expires in 10 minutes.`,
-      });
-    }
-
-    return res.json({ message: "If the email is registered, a verification code has been sent." });
-  } catch (err) {
-    console.error("password-reset-send-otp error:", err);
-    return res.status(500).json({ message: "Unable to send a verification code. Please try again." });
-  }
-});
-
-app.post("/password-reset", async (req, res) => {
-  try {
-    const email = normalizeEmail(req.body.email);
-    const { otp, newPassword } = req.body;
-    const pending = pendingPasswordResets.get(email);
-
-    if (!email || !isStrongPassword(newPassword) || !pending || pending.expires < Date.now() || !otpMatches(pending.otp, otp)) {
-      return res.status(400).json({ message: "Invalid, expired, or incomplete password reset request." });
-    }
-
-    const passwordHash = await bcrypt.hash(newPassword, 12);
-    const { error } = await supabase
-      .from("users")
-      .update({ password_hash: passwordHash })
-      .eq("email", email);
-
-    if (error) throw error;
-
-    pendingPasswordResets.delete(email);
-    return res.json({ message: "Password reset successful." });
-  } catch (err) {
-    console.error("password-reset error:", err);
-    return res.status(500).json({ message: "Unable to reset password. Please try again." });
-  }
-});
+registerCodeRoutes(app, supabase, {normalizeEmail, isStrongPassword, passwordResetRateLimit, bcrypt, secret:JWT_SECRET});
 
 app.post("/login", loginRateLimit, async (req, res) => {
   try {
@@ -1252,9 +1089,10 @@ app.post("/login", loginRateLimit, async (req, res) => {
       .from("users")
       .select("*")
       .eq("email", email)
-      .single();
+      .maybeSingle();
 
-    if (error || !user) {
+    if (error) return res.status(503).json({message:"Account service is temporarily unavailable."});
+    if (!user || !user.password_hash) {
       return res.status(401).json({ message: "Invalid email or password." });
     }
 
@@ -1281,6 +1119,7 @@ app.post("/login", loginRateLimit, async (req, res) => {
     // 4. Send token back to frontend ✅
     return res.json({
       message: "Login successful",
+      name: user.name || user.email, role: user.role || "viewer",
       token,
     });
   } catch (err) {
@@ -1292,7 +1131,7 @@ app.post("/login", loginRateLimit, async (req, res) => {
 // =================================================================
 // STATIC FILES
 // =================================================================
-app.use(express.static(__dirname, { extensions: ["html"] }));
+
 
 // =================================================================
 // CL BIO DATA ROUTES (with Supabase Storage Upload)
@@ -2235,7 +2074,10 @@ app.post("/ai/analyze-file", authenticateToken, uploadInMemory.single("file"), a
   try {
     console.log("📄 Parsing PDF, size =", file.size);
 
-  const data = await pdf(file.buffer);
+  const { PDFParse } = await import("pdf-parse");
+    const parser = new PDFParse({data:file.buffer});
+    let data;
+    try { data = await parser.getText(); } finally { await parser.destroy(); }
 
     console.log("✅ PDF parsed, text length =", data.text?.length);
 

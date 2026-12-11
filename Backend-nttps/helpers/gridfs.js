@@ -4,7 +4,7 @@ import { getBucket } from "../mongodb.js";
 
 export async function uploadBuffer(file){
 
-    const bucket=getBucket();
+    const bucket=await getBucket();
 
     return new Promise((resolve,reject)=>{
 
@@ -27,7 +27,7 @@ export async function uploadBuffer(file){
 
 export async function deleteFile(id){
 
-    const bucket=getBucket();
+    const bucket=await getBucket();
 
     await bucket.delete(new ObjectId(id));
 

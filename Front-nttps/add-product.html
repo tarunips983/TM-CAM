@@ -1,36 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="js/smart-assistant-core.js"></script>
-    <script>
-     const token = localStorage.getItem("adminToken");
-const isAdmin = localStorage.getItem("isAdmin");
-
-// Prevent redirect loop if user logged out manually
-const loggedOut = sessionStorage.getItem("loggedOut");
-
-if (!token || isAdmin !== "true") {
-
-    // If user manually logged out → DO NOT auto-login → go to login page normally
-    if (loggedOut) {
-        window.location.href = "login.html?redirect=add-product.html";
-    }
-
-    // If Remember Me login exists → auto-login
-    const rememberToken = localStorage.getItem("rememberToken");
-    if (rememberToken) {
-        localStorage.setItem("adminToken", rememberToken);
-        localStorage.setItem("isAdmin", "true");
-    } else {
-        alert("You must be logged in to access this page.");
-        window.location.href = "login.html?redirect=add-product.html";
-    }
-}
-
-// Clear logout flag
-sessionStorage.removeItem("loggedOut");
-
-    </script>
+<script src="js/config.js"></script><script src="js/legacy-access.js"></script><script src="js/smart-assistant-core.js"></script>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta charset="UTF-8" />
     <title>Admin - PDF Database + Daily Progress</title>
     
@@ -1245,7 +1217,7 @@ th, td { overflow-wrap: anywhere; }
 }
 
 </style>
-</head>
+<style>.workspace-return{display:block;padding:8px 16px;color:#12594a;background:#e3eee8;font:600 14px/1.5 system-ui} @media(max-width:760px){body{padding:0;max-width:100%}header,.tabs,header .buttons{flex-wrap:wrap}.container,main,section,.table-scroll{min-width:0;max-width:100%;box-sizing:border-box}.table-scroll{overflow-x:auto}input,select,textarea{max-width:100%;box-sizing:border-box}}</style></head>
 <body>
     <header>
         <h1>📂 Admin - PDF Database + Daily Progress</h1>
@@ -2917,7 +2889,7 @@ function changePdfRowsPerPage() {
             currentPage = 1;
             renderRecords(filteredRecords, viewingTrash);
         }
-       const BACKEND = "https://nttps-backend.onrender.com";
+       const BACKEND = window.API;
 
 async function savePdfRow(btn) {
     const tr = btn.closest('tr');
@@ -3059,9 +3031,9 @@ function clearPdfGrid() {
 }
 
         
-function previewPDF(path) {
+async function previewPDF(path) {
     const iframe = document.getElementById("pdfFrame");
-    iframe.src = path;
+    try { iframe.src = await window.tmFile(path); } catch { return alert("Document unavailable."); }
     document.getElementById("previewModal").style.display = "flex";
 }
 
@@ -3206,9 +3178,9 @@ function previewPDF(path) {
 
         
 
-        function downloadPDF(path) {
+        async function downloadPDF(path) {
             const a = document.createElement('a');
-            a.href = path.startsWith("http") ? path : BACKEND + path;
+            try { a.href = await window.tmFile(path); } catch { return alert("Document unavailable."); }
             a.download = path.split('/').pop();
             document.body.appendChild(a);
             a.click();
@@ -4117,7 +4089,7 @@ async function loadEstimateList() {
 
 
         
-    </script></body>
+    </script><script>window.addEventListener("load",()=>{const tab=location.hash.slice(1);if(["pdf","daily","cl","ai","estimate"].includes(tab))showPanel(tab);});</script></body>
 
 </html>
 

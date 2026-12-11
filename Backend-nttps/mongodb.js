@@ -1,30 +1,16 @@
 import { MongoClient, GridFSBucket } from "mongodb";
 
-const uri = process.env.MONGO_URI;
-
-const client = new MongoClient(uri);
-
-let db;
-let bucket;
-
-export async function connectMongo() {
-    if (db) return;
-
-    await client.connect();
-
-    db = client.db("tmcam");
-
-    bucket = new GridFSBucket(db,{
-        bucketName:"files"
-    });
-
-    console.log("✅ MongoDB Connected");
-}
-
-export function getDB(){
-    return db;
-}
-
-export function getBucket(){
-    return bucket;
+let connection;
+export async function getBucket() {
+  if (!process.env.MONGO_URI) throw new Error("PDF storage is unavailable");
+  if (!connection) {
+    const client = new MongoClient(process.env.MONGO_URI, { serverSelectionTimeoutMS: 8000 });
+    connection = client.connect().then(() => new GridFSBucket(client.db("tmcam"), { bucketName: "files" }))
+      .catch(async error => {
+        connection = undefined;
+        await client.close();
+        throw error;
+      });
+  }
+  return connection;
 }
