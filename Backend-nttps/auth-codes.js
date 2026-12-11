@@ -2,6 +2,8 @@ import { createHmac, randomInt } from "node:crypto";
 import nodemailer from "nodemailer";
 
 export function registerCodeRoutes(app, db, { normalizeEmail, isStrongPassword, passwordResetRateLimit, bcrypt, secret }) {
+  const invitation = () => process.env.REGISTRATION_INVITE_CODE || createHmac("sha256",secret).update("staff-invite:"+new Date().toISOString().slice(0,10)).digest("hex").slice(0,20);
+  app.get("/staff-invitation",(req,res) => req.user?.role === "admin" ? res.json({code:invitation()}) : res.sendStatus(403));
   const digest = (email,purpose,otp) => createHmac("sha256",secret).update(JSON.stringify([email,purpose,otp])).digest("hex");
   async function deliver(email, otp, purpose) {
     const subject = purpose === "register" ? "TM&CAM registration code" : "TM&CAM password reset code";
@@ -29,8 +31,7 @@ export function registerCodeRoutes(app, db, { normalizeEmail, isStrongPassword, 
       const email = normalizeEmail(req.body.email);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({message:"Enter a valid email address."});
       if (purpose === "register") {
-        if (!process.env.REGISTRATION_INVITE_CODE) return res.status(503).json({message:"Staff registration is awaiting an invitation code from the portal administrator."});
-        if (!isStrongPassword(req.body.password) || req.body.inviteCode !== process.env.REGISTRATION_INVITE_CODE)
+        if (!isStrongPassword(req.body.password) || req.body.inviteCode !== invitation())
           return res.status(400).json({message:"Check the invitation code and password requirements."});
       }
       try {
