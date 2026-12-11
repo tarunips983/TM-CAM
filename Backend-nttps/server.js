@@ -9,6 +9,7 @@ import jwt from "jsonwebtoken";
 
 import cron from "node-cron";
 import { createClient } from "@supabase/supabase-js";
+import { registerExcelRoutes } from "./excel-register.js";
 import { workspaceRoutes } from "./workspace.js";
 import { registerCodeRoutes } from "./auth-codes.js";
 import Tesseract from "tesseract.js";
@@ -283,7 +284,7 @@ app.use((req,res,next) => {
   if (publicRoutes.has(req.path) && req.method === "POST") return next();
   authenticateToken(req,res,() => {
     res.set("Cache-Control","private, no-store");
-    const editingRegister = /^\/(records|estimates|workflow|work-actions|upload|cl|daily-progress)(\/|$)/.test(req.path);
+    const editingRegister = /^\/(records|estimates|workflow|work-actions|upload|cl|daily-progress|excel-register)(\/|$)/.test(req.path);
     if (editingRegister && !["GET","HEAD"].includes(req.method) && req.user.role !== "admin")
       return res.status(403).json({message:"Administrator access is required to change office records."});
     next();
@@ -291,6 +292,7 @@ app.use((req,res,next) => {
 });
 app.use("/uploads", express.static(new URL("./uploads/", import.meta.url).pathname, {index:false}));
 workspaceRoutes(app, supabase, mapRecordRow);
+registerExcelRoutes(app, supabase);
 
 async function activeRows(table) {
   const rows = [];

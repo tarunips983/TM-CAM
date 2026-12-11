@@ -1,6 +1,6 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = {overview:["Overview","◈"],indents:["Indents","▤"],estimates:["Estimates","▧"],workflow:["Workflow","⇄"],actions:["Office actions","☷"],templates:["Templates","▣"],tools:["Office tools","⊞"]};
+const views = {overview:["Overview","◈"],indents:["Indents","▤"],estimates:["Estimates","▧"],excel:["Excel registers","▦"],workflow:["Workflow","⇄"],actions:["Office actions","☷"],templates:["Templates","▣"],tools:["Office tools","⊞"]};
 const stages = ["PR Created","Sent","Under review","Completed"];
 const kinds = ["Follow-up","PO / invoice","Maintenance / MOM","Letter / approval","SAP process note"];
 const indentFields = {prNo:"PR number",workName:"Work / material description",amount:"Indent amount",subDivision:"Sub-division",divisionLabel:"Division",recordType:"Record type",prDate:"PR date",budgetHead:"Budget head",poNo:"PO number",prDate2:"PO date",firmName:"Firm",pageNo:"Register page",highValueSpares:"High-value spares",remarks:"Remarks"};
@@ -37,6 +37,7 @@ function render(){
   if(!busy)el("notice").textContent=Object.keys(errors).length?"Could not refresh "+Object.keys(errors).join(", ")+". Select Refresh to retry.":"";
   if(view==="templates")return templates();
   if(view==="tools")return officeTools();
+  if(view==="excel" && window.showExcelRegister)return window.showExcelRegister();
   if(view==="overview"||view==="workflow"){
     const items=view==="overview"?[["Indents","indents",data.indents.length],["Estimates","estimates",data.estimates.length],["Sent for review","workflow",data.indents.filter(r=>["Sent","Under review"].includes(statusOf(r))).length],["Open actions","actions",data.actions.filter(r=>!r.completed).length]]:stages.map(s=>[s,"workflow",data.indents.filter(r=>statusOf(r)===s).length]);
     items.forEach(([label,target,count],i)=>{const b=button("",()=>{if(view==="workflow"){el("filter").value=label;page=1;rows();}else {jump(target);if(i===2)setTimeout(()=>{el("filter").value="In review queue";rows();},0);if(i===3)setTimeout(()=>{el("filter").value="Open";rows();},0);}},"metric");const source=view==="workflow"||target==="workflow"?"indents":target;b.append(node("span",label),node("b",loaded&&!errors[source]?String(count):"—"));el("metrics").append(b);});
