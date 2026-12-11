@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
+import jwt from "jsonwebtoken";
 import Excel from "exceljs";
 import multer from "multer";
 import yauzl from "yauzl";
@@ -29,7 +31,7 @@ const vendor = [
   ["NSIC Validty"], ["Solvency Validty"], ["Net worth Certificate validity"]
 ];
 const layouts = {
-  "Estimates Pos": ["estimates",3,[...estimate,["LOA NO2","loa2"],["E-Office ReF"]]],
+  "Estimates Pos": ["estimates",3,[...estimate,["LOA NO2","loa2"],["E-Office ReF","eOfficeRef"]]],
   "Indents": ["indents",1,indent],
   "Tem Advance": ["temporary",1,temporary,"Temporary Advances"],
   "Sheet2": ["vendors",1,vendor,"Contractors · Sheet2"],
@@ -40,7 +42,7 @@ const layouts = {
   "EM MRT I&C": ["estimates",2,summary],
   "General": ["estimates",1,[...estimate.slice(0,5),["Amount","amount"]]],
   "AMC 2024-25": ["estimates",2,estimate],
-  "Sheet1": ["estimates",1,[...estimate.slice(0,8),["Estimate Amount","amount"],["PO Amount","grossAmount"],...estimate.slice(10),["LOA NO2","loa2"]],"Estimate and PO Amounts · Sheet1"],
+  "Sheet1": ["estimates",1,[...estimate.slice(0,8),["Estimate Amount","estimateAmount"],["PO Amount","poAmount"],...estimate.slice(10),["LOA NO2","loa2"]],"Estimate and PO Amounts · Sheet1"],
   "01.04.26": ["indents",1,indent]
 };
 const normalize = s => s.toLowerCase().replace(/[^a-z0-9]/g,"");
@@ -160,17 +162,48 @@ export async function readRegister(buffer) {
 }
 
 const upload = multer({storage:multer.memoryStorage(),limits:{fileSize:12 * 1024 ** 2,files:1}}).single("workbook");
-export function registerExcelRoutes(app, db) {
-  app.post("/excel-register",(req,res,next)=>{
+export function registerExcelRoutes(app, db, secret) {
+  app.post(["/excel-register/preview","/excel-register"],(req,res,next)=>{
     upload(req,res,error=>error ? res.status(400).json({message:"Choose an Excel file no larger than 12 MB."}) : next());
   },async(req,res)=>{
     if (!req.file || !/\.xlsx$/i.test(req.file.originalname)) return res.status(400).json({message:"Choose an Excel .xlsx workbook."});
+    const preview = req.path.endsWith("/preview");
+    const workbookHash = createHash("sha256").update(req.file.buffer).digest("hex");
+    const actor = String(req.user.id);
+    let expected = null;
+    if (!preview) {
+      try {
+        const review = jwt.verify(req.body.reviewToken,secret,{algorithms:["HS256"],audience:"tmcam-excel-review",subject:actor});
+        if (review.workbookHash !== workbookHash || !review.decision) throw new Error();
+        expected = review.decision;
+      } catch {
+        return res.status(409).json({message:"Review this workbook before confirming the import."});
+      }
+    }
     let sheets;
     try { sheets=await readRegister(req.file.buffer); }
     catch(error){ return res.status(422).json({message:error.message || "The workbook could not be read."}); }
-    const {data,error}=await db.rpc("tmcam_import_register",{p_sheets:sheets,p_actor:req.user.name || req.user.email});
-    if(error){console.error("Excel register import failed",error.code);return res.status(500).json({message:"Import could not be saved. You can retry the same file."});}
-    res.json(data);
+    const {data,error}=await db.rpc("tmcam_review_register",{
+      p_sheets:sheets,p_actor:req.user.name || req.user.email,p_preview:preview,p_expected:expected
+    });
+    if(error){
+      if(error.message==="REGISTER_REVIEW_STALE") return res.status(409).json({message:"The register changed since your preview. Review the workbook again."});
+      console.error("Excel register import failed",error.code);
+      return res.status(500).json({message:preview ? "Could not prepare the workbook review." : "Import could not be saved. Check the preview again before retrying."});
+    }
+    if (!preview) return res.json(data.report);
+    const decisions = new Map(data.decisions.map(([sheet,row,add,destination])=>[JSON.stringify([sheet,row]),{add,destination}]));
+    const reviewToken = jwt.sign({workbookHash,decision:data.decision},secret,{
+      subject:actor,audience:"tmcam-excel-review",expiresIn:"15m",algorithm:"HS256"
+    });
+    res.json({
+      reviewToken,
+      report:data.report,
+      sheets:sheets.map(sheet=>({
+        name:sheet.name,label:sheet.label,kind:sheet.kind,columns:sheet.columns,
+        rows:sheet.rows.map(({row,raw,values})=>({row,reference:raw,values,...decisions.get(JSON.stringify([sheet.name,row]))}))
+      }))
+    });
   });
   app.get("/excel-register",async(req,res)=>{
     const {data,error}=await db.from("tmcam_excel_sheets").select("name,label,kind,columns").order("position");

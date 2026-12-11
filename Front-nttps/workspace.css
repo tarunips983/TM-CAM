@@ -15,3 +15,9 @@
 .excel-open{padding:3px 7px;min-height:34px;color:var(--teal)}
 .excel-table tr:nth-child(even) td{background:#fafcfa}
 @media(max-width:700px){.excel-library{grid-template-columns:minmax(0,1fr)}.excel-tabs{display:flex;overflow-x:auto;padding-bottom:6px}.excel-tabs button{flex-shrink:0}.excel-upload label{width:100%}}
+.nav-group-label{display:block;margin:20px 0 6px;padding:0 14px;color:var(--muted);font-size:.78rem;font-weight:650}
+.excel-description{min-width:280px!important}
+.excel-review h2{margin:8px 0 0}
+.excel-review label{margin-top:16px}
+.excel-review .row-actions{justify-content:flex-start}
+@media(max-width:700px){.nav-group-label{flex:none;align-self:center;margin:0;padding:0 5px}.excel-description{min-width:200px!important}}

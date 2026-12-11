@@ -231,7 +231,7 @@ function authenticateToken(req, res, next) {
   if (!token) return res.status(401).json({ message: "Unauthorized" });
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) return res.status(401).json({ message: "Session expired. Sign in again." });
+    if (err || !user?.id || !user.email || user.aud) return res.status(401).json({ message: "Session expired. Sign in again." });
     req.user = user;
     next();
   });
@@ -297,7 +297,7 @@ app.use((req,res,next) => {
 });
 app.use("/uploads", express.static(new URL("./uploads/", import.meta.url).pathname, {index:false}));
 workspaceRoutes(app, supabase, mapRecordRow);
-registerExcelRoutes(app, supabase);
+registerExcelRoutes(app, supabase, JWT_SECRET);
 
 async function activeRows(table) {
   const rows = [];

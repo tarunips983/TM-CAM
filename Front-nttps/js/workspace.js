@@ -1,12 +1,13 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = {overview:["Overview","◈"],indents:["Indents","▤"],estimates:["Estimates","▧"],excel:["Excel registers","▦"],workflow:["Workflow","⇄"],actions:["Office actions","☷"],templates:["Templates","▣"],tools:["Office tools","⊞"]};
+const views = {overview:["Overview","◈"],indents:["Indents","▤"],estimates:["Estimates","▧"],workflow:["Workflow","⇄"],excel:["Import Excel","▦"],actions:["Office actions","☷"],templates:["Templates","▣"],tools:["Office tools","⊞"]};
 const stages = ["PR Created","Sent","Under review","Completed"];
 const kinds = ["Follow-up","PO / invoice","Maintenance / MOM","Letter / approval","SAP process note"];
 const indentFields = {prNo:"PR number",workName:"Work / material description",amount:"Indent amount",subDivision:"Sub-division",divisionLabel:"Division",recordType:"Record type",prDate:"PR date",budgetHead:"Budget head",poNo:"PO number",prDate2:"PO date",firmName:"Firm",pageNo:"Register page",highValueSpares:"High-value spares",remarks:"Remarks"};
-const estimateFields = {estimateNo:"Estimate number",description:"Description",prNo:"PR number",division:"Division",poNo:"PO number",grossAmount:"Gross amount",netAmount:"Net amount",tspec:"Technical specification",contractor:"Contractor",loaNo:"LOA number",loa2:"Additional LOA",billingDoc:"SAP billing document",mbookNo:"Measurement book",regPg:"Register page",backCharging:"Back charging",dates:"Dates",status:"Status"};
+const estimateFields = {estimateNo:"Estimate number",description:"Description",prNo:"PR number",division:"Division",poNo:"PO number",grossAmount:"Gross amount",netAmount:"Net amount",tspec:"Technical specification",contractor:"Contractor",loaNo:"LOA number",loa2:"Additional LOA",billingDoc:"SAP billing document",mbookNo:"Measurement book",regPg:"Register page",backCharging:"Back charging",dates:"Dates",estimateAmount:"Estimate amount",poAmount:"PO amount",eOfficeRef:"E-Office reference",status:"Status"};
 const actionFields = {kind:"Type",title:"Title",pr_no:"Linked PR number",owner_section:"Responsible section",due_date:"Due date",notes:"Details"};
 const data = {indents:[],estimates:[],actions:[]};
+let registerSheets=[];
 let errors={}, page=1, view="overview", busy=false, loaded=false;
 const signedIn=!!localStorage.getItem("adminToken");
 let profile={};try { profile=JSON.parse(localStorage.getItem("loggedUser") || "{}") || {}; } catch {}
@@ -26,18 +27,61 @@ function selectOptions(select,items){select.replaceChildren(...items.map(([label
 async function api(path,method="GET",body){const response=await window.tmRequest(path,{method,...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});return response.json();}
 async function refresh(){if(busy||!signedIn)return;busy=true;el("refresh").disabled=true;el("notice").textContent="Loading division records…";
   const keys=Object.keys(data), paths=["/records","/estimates","/work-actions"];
-  await Promise.all(keys.map(async(k,i)=>{try{const rows=await api(paths[i]);if(!Array.isArray(rows))throw Error();data[k]=rows;delete errors[k];}catch{errors[k]=true;}}));
+  const requests=keys.map(async(key,i)=>{
+    try {
+      const rows=await api(paths[i]);
+      if(!Array.isArray(rows)) throw Error();
+      data[key]=rows;
+      delete errors[key];
+    } catch {errors[key]=true;}
+  });
+  requests.push(api("/excel-register").then(sheets=>{registerSheets=sheets;}).catch(()=>{}));
+  await Promise.all(requests);
   loaded=true;busy=false;el("refresh").disabled=false;render();
 }
-function nav(){el("nav").replaceChildren(...Object.entries(views).map(([key,[title,glyph]])=>{const a=link("", "#"+key,"");a.append(node("span",glyph,"glyph"),node("span",title));if(view===key)a.setAttribute("aria-current","page");return a;}));}
-function showView(){view=location.hash.slice(1);if(!Object.hasOwn(views,view))view="overview";page=1;el("search").value="";el("filter").replaceChildren();render();}
+const sheetRoute = sheet => "register/"+encodeURIComponent(sheet.name);
+function currentSheet() { return registerSheets.find(sheet=>sheetRoute(sheet)===view); }
+function nav(){
+  const navLink=(key,title,glyph)=>{
+    const a=link("", "#"+key,"");
+    const icon=node("span",glyph,"glyph");
+    icon.setAttribute("aria-hidden","true");
+    a.append(icon,node("span",title));
+    if(view===key)a.setAttribute("aria-current","page");
+    return a;
+  };
+  const links=Object.entries(views)
+    .filter(([key])=>key!=="excel"||canEdit)
+    .map(([key,[title,glyph]])=>navLink(key,title,glyph));
+  const standard=new Set(["Indents","Estimates Pos"]);
+  const sheetLinks=registerSheets.filter(sheet=>!standard.has(sheet.name))
+    .map(sheet=>navLink(sheetRoute(sheet),sheet.label,"▤"));
+  if(sheetLinks.length){
+    const divider=node("span","Registers","nav-group-label");
+    links.push(divider,...sheetLinks);
+  }
+  el("nav").replaceChildren(...links);
+}
+function showView(){
+  view=location.hash.slice(1);
+  if(!Object.hasOwn(views,view)&&!view.startsWith("register/"))view="overview";
+  page=1;
+  el("search").value="";
+  el("filter").replaceChildren();
+  render();
+}
 function render(){
-  nav();el("heading").textContent=views[view][0];el("extra").replaceChildren();el("metrics").replaceChildren();el("register").hidden=true;el("refresh").hidden=!signedIn;
+  nav();el("heading").textContent=views[view]?.[0]||currentSheet()?.label||"Register";el("extra").replaceChildren();el("metrics").replaceChildren();el("register").hidden=true;el("refresh").hidden=!signedIn;
   if(!signedIn){el("notice").textContent="";const b=node("div",null,"banner");b.append(node("h2","Division workspace"),node("p","Sign in to open indents, estimates and pending office work."),link("Sign in to workspace","login.html"));el("extra").append(b);return;}
   if(!busy)el("notice").textContent=Object.keys(errors).length?"Could not refresh "+Object.keys(errors).join(", ")+". Select Refresh to retry.":"";
   if(view==="templates")return templates();
   if(view==="tools")return officeTools();
-  if(view==="excel" && window.showExcelRegister)return window.showExcelRegister();
+  if(view==="excel" && window.showExcelImport)return window.showExcelImport();
+  if(view.startsWith("register/")) {
+    if(window.showSheetRegister && currentSheet()) return window.showSheetRegister(currentSheet());
+    el("extra").append(node("p",loaded?"This register is unavailable.":"Loading register…","empty"));
+    return;
+  }
   if(view==="overview"||view==="workflow"){
     const items=view==="overview"?[["Indents","indents",data.indents.length],["Estimates","estimates",data.estimates.length],["Sent for review","workflow",data.indents.filter(r=>["Sent","Under review"].includes(statusOf(r))).length],["Open actions","actions",data.actions.filter(r=>!r.completed).length]]:stages.map(s=>[s,"workflow",data.indents.filter(r=>statusOf(r)===s).length]);
     items.forEach(([label,target,count],i)=>{const b=button("",()=>{if(view==="workflow"){el("filter").value=label;page=1;rows();}else {jump(target);if(i===2)setTimeout(()=>{el("filter").value="In review queue";rows();},0);if(i===3)setTimeout(()=>{el("filter").value="Open";rows();},0);}},"metric");const source=view==="workflow"||target==="workflow"?"indents":target;b.append(node("span",label),node("b",loaded&&!errors[source]?String(count):"—"));el("metrics").append(b);});
@@ -54,13 +98,15 @@ function rows(){
   const list=data[type].filter(r=>{const s=statusOf(r,type);return (!filter||s===filter||(filter==="Open"&&!r.completed)||(filter==="In review queue"&&["Sent","Under review"].includes(s))) && (!term||Object.values(r).some(v=>v!=null&&String(v).toLowerCase().includes(term)));});
   const max=Math.max(1,Math.ceil(list.length/12));page=Math.max(1,Math.min(max,page));const result=el("results");result.replaceChildren();el("pager").replaceChildren();
   if(!list.length){result.append(node("p",!loaded?"Loading…":errors[type]?"Register unavailable.":"No matching records.","empty"));return;}
-  list.slice((page-1)*12,page*12).forEach(r=>{const b=button("",()=>detail(type,r),"entry"),summary=node("span");const title=r.workName||r.description||r.title||"Untitled record";
+  const visible=list.slice((page-1)*12,page*12);
+  if(["indents","estimates"].includes(view) && window.showOfficeRegister) window.showOfficeRegister(result,type,visible);
+  else visible.forEach(r=>{const b=button("",()=>detail(type,r),"entry"),summary=node("span");const title=r.workName||r.description||r.title||"Untitled record";
     const refs=type==="indents"?[r.prNo&&"PR "+r.prNo,r.subDivision||r.divisionLabel,r.pendingWith]:type==="estimates"?[r.estimateNo&&"Estimate "+r.estimateNo,r.prNo&&"PR "+r.prNo,r.division]:[r.kind,r.owner_section,r.due_date];
     summary.append(node("strong",title),node("span",refs.filter(Boolean).join(" · ")||"Record "+r.id,"meta"));b.append(summary,node("span",statusOf(r,type),"tag"),node("span","›","arrow"));result.append(b);});
   const prev=button("Previous",()=>{page--;rows();}),next=button("Next",()=>{page++;rows();});prev.disabled=page===1;next.disabled=page===max;
   el("pager").append(prev,node("span",`${(page-1)*12+1}–${Math.min(page*12,list.length)} of ${list.length}`),next);
 }
-function detailsList(parent,fields,r){const dl=node("dl",null,"details");for(const [key,label] of Object.entries(fields)){const d=node("div");d.append(node("dt",label),node("dd",["amount","grossAmount","netAmount"].includes(key)?money(r[key]):String(r[key]??"").trim()||"—"));dl.append(d);}parent.append(dl);}
+function detailsList(parent,fields,r){const dl=node("dl",null,"details");for(const [key,label] of Object.entries(fields)){const d=node("div");d.append(node("dt",label),node("dd",["amount","grossAmount","netAmount","estimateAmount","poAmount"].includes(key)?money(r[key]):String(r[key]??"").trim()||"—"));dl.append(d);}parent.append(dl);}
 function matching(pr,rows,key){const ref=String(pr||"").trim().toLowerCase();return ref?rows.filter(r=>String(r[key]||"").trim().toLowerCase()===ref):[];}
 function detail(type,r){
   const body=openDialog(type==="indents"?"Indent "+(r.prNo||r.id):type==="estimates"?"Estimate "+(r.estimateNo||r.id):r.title);
@@ -103,4 +149,4 @@ function templates(){const texts={"Material justification":"Procurement of [mate
 if(signedIn){el("account").textContent="Sign out";el("account").onclick=()=>{["adminToken","loggedUser","isAdmin","rememberToken","savedToken"].forEach(k=>localStorage.removeItem(k));};}
 el("search").oninput=el("filter").onchange=()=>{page=1;rows();};el("refresh").onclick=refresh;window.onhashchange=showView;showView();if(signedIn)refresh();
 
-if(signedIn){document.addEventListener("visibilitychange",()=>{if(!document.hidden&&view!=="excel")refresh();});setInterval(()=>{if(!document.hidden&&view!=="excel"&&!el("dialog").open)refresh();},60000);}
+if(signedIn){document.addEventListener("visibilitychange",()=>{if(!document.hidden&&view!=="excel"&&!view.startsWith("register/"))refresh();});setInterval(()=>{if(!document.hidden&&view!=="excel"&&!view.startsWith("register/")&&!el("dialog").open)refresh();},60000);}

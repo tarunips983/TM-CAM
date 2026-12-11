@@ -1,188 +1,248 @@
 "use strict";
 (() => {
-  let sheets = [], active = "", entries = [], page = 0, lastReport = [];
-  let mount, tabs, content, report, query;
-  let requestNumber = 0;
-  let importing = false;
   const pageSize = 20;
-
+  const destinations = {indents:"Indents",estimates:"Estimates",temporary:"Temporary Advances",vendors:"Contractors"};
   const equivalents = {
-    pr_no:["prNo","pr"], prNo:["pr_no","pr"], pr:["prNo","pr_no"],
-    work_name:["description"], description:["work_name"], division:["division_label"],
-    division_label:["division"], poNo:["po_no"], po_no:["poNo"], contractor:["firm_name"],
-    firm_name:["contractor"], grossAmount:["amount"], regPg:["page_no"],
-    page_no:["regPg"], sanction:["estimateNo"], estimateNo:["sanction"]
+    pr_no:["prNo","pr"],prNo:["pr_no","pr"],pr:["prNo","pr_no"],
+    work_name:["description"],description:["work_name"],division:["division_label"],
+    division_label:["division"],poNo:["po_no"],po_no:["poNo"],contractor:["firm_name"],
+    firm_name:["contractor"],regPg:["page_no"],page_no:["regPg"],sanction:["estimateNo"],
+    estimateNo:["sanction"],amount:["estimateAmount"]
   };
+  const indentColumns = ["prNo","prDate","workName","amount","budgetHead","poNo","prDate2",
+    "firmName","divisionLabel","pageNo","remarks","highValueSpares","prStatus"];
+  const estimateColumns = ["prNo","description","division","estimateNo","tspec","contractor","poNo",
+    "estimateAmount","grossAmount","netAmount","poAmount","loaNo","billingDoc","mbookNo",
+    "regPg","backCharging","dates","loa2","eOfficeRef","status"];
+  let lastReport;
+  let pendingReview;
+  let importing = false;
 
-  function value(entry, column) {
-    if (!column.key) return entry.source_values?.[column.label] ?? "";
-    if (column.key==="amount" && entry.target_kind==="estimates") return entry.source_values?.[column.label] ?? "";
+  function sheetValue(entry,column) {
+    if (!column.key) return entry.source_values?.[column.label];
+    if (column.key==="amount" && entry.target_kind==="estimates") {
+      return entry.source_values?.[column.label] || entry.fields.estimateAmount;
+    }
     const current = entry.fields[column.key];
     if (current != null && current !== "") return current;
     if (entry.source_values?.[column.label]) return entry.source_values[column.label];
     for (const key of equivalents[column.key] || []) {
       if (entry.fields[key] != null && entry.fields[key] !== "") return entry.fields[key];
     }
-    return "";
   }
 
-  function showTable() {
-    const sheet = sheets.find(item=>item.name===active);
-    if (!sheet) return;
-    const term = query.value.trim().toLowerCase();
-    const columns = sheet.columns;
-    const matches = entries.filter(entry=>!term || columns.some(column=>String(value(entry,column)).toLowerCase().includes(term)));
-    page = Math.max(0,Math.min(page,Math.ceil(matches.length/pageSize)-1));
-    const offset = page*pageSize;
-    content.replaceChildren();
-    if (!matches.length) {
-      content.append(node("p","No entries match this sheet and search.","empty"));
-      return;
-    }
-
+  function registerTable(title,columns,entries,getValue,openEntry) {
     const scroll = node("div",null,"excel-table-scroll");
     scroll.tabIndex = 0;
-    scroll.setAttribute("aria-label",sheet.label+" table");
+    scroll.setAttribute("aria-label",title+" table");
     const table = node("table",null,"excel-table");
     const head = table.createTHead().insertRow();
-    columns.forEach(column=>head.append(node("th",column.label)));
-    const tbody = table.createTBody();
-    matches.slice(offset,offset+pageSize).forEach(entry=>{
-      const tr = tbody.insertRow();
+    for(const column of columns) {
+      const th=node("th",column.label);
+      th.scope="col";
+      if (["workName","description","work_name"].includes(column.key)) th.className="excel-description";
+      head.append(th);
+    }
+    const body=table.createTBody();
+    entries.forEach(entry=>{
+      const tr=body.insertRow();
       columns.forEach((column,index)=>{
-        const cell = tr.insertCell();
-        const text = value(entry,column);
-        if (index===0 && /^s(l)?\.?\s*no/i.test(column.label)) {
-          const open = button(text || String(entry.source_row),()=>openEntry(sheet,entry),"excel-open");
-          open.setAttribute("aria-label","Open workbook row "+entry.source_row);
+        const cell=tr.insertCell();
+        if (["workName","description","work_name"].includes(column.key)) cell.className="excel-description";
+        const value=getValue(entry,column);
+        const text=value == null || value==="" ? "—" : String(value);
+        if(index===0 && openEntry) {
+          const open=button(text==="—"?"Open":text,()=>openEntry(entry),"excel-open");
           cell.append(open);
-        } else cell.textContent = text || "—";
+        } else cell.textContent=text;
       });
     });
     scroll.append(table);
-    const next = button("Next",()=>{page++;showTable();});
-    const previous = button("Previous",()=>{page--;showTable();});
-    next.disabled = offset+pageSize>=matches.length;
-    previous.disabled = page===0;
-    const footer = node("div",null,"pager");
-    footer.append(node("span",`${offset+1}–${Math.min(offset+pageSize,matches.length)} of ${matches.length}`),previous,next);
-    content.append(scroll,footer);
+    return scroll;
   }
 
-  function openEntry(sheet,entry) {
-    const body = openDialog(sheet.label+" · Row "+entry.source_row);
-    const list = node("dl",null,"details");
-    sheet.columns.forEach(column=>{
-      const field = node("div");
-      field.append(node("dt",column.label),node("dd",value(entry,column) || "—"));
-      list.append(field);
-    });
-    body.append(list);
-    const canonical = data[entry.target_kind]?.find(item=>String(item.id)===String(entry.target_id));
+  function sheetDetail(sheet,entry) {
+    const canonical=data[entry.target_kind]?.find(item=>String(item.id)===String(entry.target_id));
+    const title=sheet.label+" · Row "+entry.source_row;
+    const body=openDialog(title);
     if(canonical) body.append(button(entry.target_kind==="indents"?"Open indent":"Open estimate",()=>detail(entry.target_kind,canonical)));
-  }
-
-  async function selectSheet(name) {
-    const request = ++requestNumber;
-    active = name;
-    page = 0;
-    query.value = "";
-    for(const tab of tabs.children) tab.setAttribute("aria-pressed",String(tab.dataset.sheet===name));
-    content.replaceChildren(node("p","Loading sheet…","empty"));
-    try {
-      const rows = await api("/excel-register/"+encodeURIComponent(name));
-      if(request!==requestNumber || !content.isConnected) return;
-      entries = rows;
-      showTable();
-    } catch(error) {
-      if(request===requestNumber && content.isConnected) content.replaceChildren(node("p",error.message,"empty"));
+    const list=node("dl",null,"details");
+    for(const column of sheet.columns) {
+      const item=node("div");
+      const value=sheetValue(entry,column);
+      item.append(node("dt",column.label),node("dd",value ?? "—"));
+      list.append(item);
     }
+    body.append(list);
   }
 
-  async function loadSheets() {
-    const panel = mount;
-    const result = await api("/excel-register");
-    if (!panel.isConnected || panel!==mount) return;
-    sheets = result;
-    tabs.replaceChildren(...sheets.map(sheet=>{
-      const tab = button(sheet.label,()=>selectSheet(sheet.name));
-      tab.dataset.sheet=sheet.name;
-      return tab;
+  function paginated(container,entries,table) {
+    let page=0;
+    function renderPage() {
+      const start=page*pageSize;
+      container.replaceChildren(table(entries.slice(start,start+pageSize)));
+      const footer=node("div",null,"pager");
+      const back=button("Previous",()=>{page--;renderPage();});
+      const next=button("Next",()=>{page++;renderPage();});
+      back.disabled=!page;
+      next.disabled=start+pageSize>=entries.length;
+      footer.append(back,node("span",`${start+1}–${Math.min(start+pageSize,entries.length)} of ${entries.length}`),next);
+      container.append(footer);
+    }
+    if(entries.length) renderPage();
+    else container.replaceChildren(node("p","No matching rows.","empty"));
+  }
+
+  window.showOfficeRegister = (holder,kind,rows) => {
+    const indents=kind==="indents";
+    const fields=indents?indentFields:estimateFields;
+    const columns=(indents?indentColumns:estimateColumns).map(key=>({
+      key,label:key==="prStatus"?"Workflow stage":fields[key]
     }));
-    if(sheets.length) await selectSheet(sheets.some(item=>item.name===active)?active:sheets[0].name);
-    else content.replaceChildren(node("p","Upload a register workbook to open its sheets.","empty"));
-  }
-
-  function showReport() {
-    report.replaceChildren();
-    if (!lastReport.length) return;
-    const totals = lastReport.reduce((sum,row)=>[sum[0]+row.added,sum[1]+row.skipped,sum[2]+row.missing.length],[0,0,0]);
-    const detail = node("details");
-    detail.open = true;
-    detail.append(node("summary",`Last upload · ${totals[0]} added · ${totals[1]} duplicates skipped · ${totals[2]} missing or invalid identifiers`));
-    for (const row of lastReport) {
-      const text = `${row.label} — ${row.added} added, ${row.skipped} skipped`+
-        (row.missing.length?`. Check Excel rows ${row.missing.join(", ")}.`:"");
-      detail.append(node("p",text));
-    }
-    report.append(detail);
-  }
-
-  window.showExcelRegister = () => {
-    mount = node("section",null,"excel-panel");
-    el("extra").append(mount);
-    if(canEdit) {
-      const form = node("form",null,"excel-upload");
-      const label = node("label","Register workbook (.xlsx)");
-      const file = node("input");
-      file.type="file";file.accept=".xlsx";file.required=true;file.name="workbook";
-      label.append(file);
-      const submit = node("button","Import workbook","primary");
-      const progress = node("p",null,"meta");
-      progress.setAttribute("role","status");
-      form.append(label,submit,progress);
-      submit.disabled=importing;
-      file.disabled=importing;
-      form.onsubmit = async event=>{
-        event.preventDefault();
-        if(importing) return;
-        importing=true;
-        submit.disabled=true;
-        file.disabled=true;
-        const formData=new FormData();
-        formData.append("workbook",file.files[0]);
-        progress.textContent="Reading sheets and checking PR numbers…";
-        try {
-          const response=await window.tmRequest("/excel-register",{method:"POST",body:formData});
-          lastReport=await response.json();
-          progress.textContent="Import finished.";
-          file.value="";
-          showReport();
-          importing=false;
-          await refresh();
-        } catch(error) { progress.textContent=error.message; }
-        finally { importing=false;submit.disabled=false;file.disabled=false; }
-      };
-      mount.append(form);
-    }
-    report = node("div",null,"excel-report");
-    mount.append(report);
-    showReport();
-    const library = node("div",null,"excel-library");
-    tabs = node("aside",null,"excel-tabs");
-    tabs.setAttribute("aria-label","Workbook sheets");
-    const right = node("div",null,"excel-view");
-    const label = node("label","Search this sheet");
-    query = node("input");
-    query.type="search";query.placeholder="PR, description, vendor or other field";
-    query.oninput=()=>{page=0;showTable();};
-    label.append(query);
-    content=node("div");
-    right.append(label,content);
-    library.append(tabs,right);
-    mount.append(library);
-    loadSheets().catch(error=>content.replaceChildren(node("p",error.message,"empty")));
+    holder.append(registerTable(destinations[kind],columns,rows,(row,column)=>{
+      const {key}=column;
+      if (key==="prStatus") return statusOf(row,kind);
+      if (["amount","grossAmount","netAmount"].includes(key)) return money(row[key]);
+      return row[key];
+    },row=>detail(kind,row)));
   };
-  // The workspace may already have rendered when this deferred script runs.
-  if (view==="excel" && signedIn) render();
+
+  window.showSheetRegister = async sheet => {
+    const panel=node("section");
+    el("extra").append(panel);
+    const searchLabel=node("label","Search this register");
+    const search=node("input");
+    search.type="search";
+    search.placeholder="PR, description, vendor or other field";
+    searchLabel.append(search);
+    const results=node("div");
+    results.append(node("p","Loading register…","empty"));
+    panel.append(searchLabel,results);
+    try {
+      const rows=await api("/excel-register/"+encodeURIComponent(sheet.name));
+      if(!panel.isConnected)return;
+      function filter() {
+        const term=search.value.trim().toLowerCase();
+        const matches=rows.filter(row=>!term||sheet.columns.some(column=>String(sheetValue(row,column)??"").toLowerCase().includes(term)));
+        paginated(results,matches,page=>registerTable(sheet.label,sheet.columns,page,sheetValue,entry=>sheetDetail(sheet,entry)));
+      }
+      search.oninput=filter;
+      filter();
+    } catch(error) {results.replaceChildren(node("p",error.message,"empty"));}
+  };
+
+  function reportTable(report,preview) {
+    const columns=[
+      {label:"Worksheet",key:"label"}, {label:"Destination",key:"kind"},
+      {label:preview?"To add":"Added",key:"added"}, {label:"Duplicates skipped",key:"skipped"},
+      {label:"Missing identifier · Excel rows",key:"missing"}
+    ];
+    return registerTable("Import summary",columns,report,(row,{key})=>{
+      if(key==="kind") return destinations[row.kind];
+      if(key==="missing") return row.missing.join(", ");
+      return row[key];
+    });
+  }
+
+  function showPreview(holder,review) {
+    const pickerLabel=node("label","Review rows by worksheet");
+    const picker=node("select");
+    const rows=node("div");
+    pickerLabel.append(picker);
+    selectOptions(picker,review.sheets.map(sheet=>[sheet.label,sheet.name]));
+    function select() {
+      const sheet=review.sheets.find(item=>item.name===picker.value);
+      const columns=[{label:"Excel row",key:"row"},{label:"Import decision",key:"decision"},...sheet.columns];
+      paginated(rows,sheet.rows,page=>registerTable(sheet.label,columns,page,(row,column)=>{
+        if(column.key==="row")return row.row;
+        if(column.key==="decision")return row.add?`Add to ${destinations[row.destination]}`:`Skip · in ${destinations[row.destination]}`;
+        return row.values[column.label];
+      }));
+    }
+    picker.onchange=select;
+    holder.append(reportTable(review.report,true),pickerLabel,rows);
+    select();
+  }
+
+  async function sendWorkbook(file,reviewToken) {
+    const form=new FormData();
+    form.append("workbook",file);
+    if(reviewToken) form.append("reviewToken",reviewToken);
+    const path=reviewToken?"/excel-register":"/excel-register/preview";
+    const response=await window.tmRequest(path,{method:"POST",body:form});
+    return response.json();
+  }
+
+  window.showExcelImport = () => {
+    const panel=node("section",null,"excel-panel");
+    el("extra").append(panel);
+    if (!canEdit) {
+      panel.append(node("p","Sign in as an administrator to import a workbook."));
+      return;
+    }
+    const form=node("form",null,"excel-upload");
+    const fileLabel=node("label","Register workbook (.xlsx)");
+    const file=node("input");
+    file.type="file";file.accept=".xlsx";file.required=true;
+    fileLabel.append(file);
+    const reviewButton=node("button","Review workbook","primary");
+    const status=node("p",null,"meta");
+    status.setAttribute("role","status");
+    form.append(fileLabel,reviewButton,status);
+    const output=node("div",null,"excel-review");
+    panel.append(form,output);
+
+    function draw() {
+      output.replaceChildren();
+      form.hidden=!!pendingReview;
+      if(pendingReview) {
+        const review=pendingReview;
+        const actions=node("div",null,"row-actions");
+        const confirm=button("Confirm and import",async()=>{
+          if(importing)return;
+          importing=true;
+          confirm.disabled=cancel.disabled=true;
+          info.textContent="Saving approved rows…";
+          try {
+            lastReport=await sendWorkbook(review.file,review.reviewToken);
+            pendingReview=null;
+            file.value="";
+            importing=false;
+            await refresh();
+            if(panel.isConnected)draw();
+          } catch(error) {
+            info.textContent=error.message;
+            confirm.disabled=cancel.disabled=false;
+          } finally {importing=false;}
+        },"primary");
+        const cancel=button("Cancel review",()=>{pendingReview=null;draw();});
+        confirm.disabled=cancel.disabled=importing;
+        const info=node("p",null,"meta");
+        info.setAttribute("role","status");
+        actions.append(confirm,cancel);
+        output.append(node("h2","Review "+review.file.name),node("p","Check the rows and their destinations, then confirm to save new entries."),actions,info);
+        showPreview(output,review);
+      } else if(lastReport) {
+        output.append(node("h2","Last import"),reportTable(lastReport,false));
+      }
+    }
+
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(importing)return;
+      const chosen=file.files[0];
+      importing=true;
+      file.disabled=reviewButton.disabled=true;
+      status.textContent="Checking PR numbers and preparing the preview…";
+      try {
+        pendingReview={...await sendWorkbook(chosen),file:chosen};
+        status.textContent="";
+        draw();
+      } catch(error) {status.textContent=error.message;}
+      finally {importing=false;file.disabled=reviewButton.disabled=false;draw();}
+    };
+    draw();
+  };
+
+  if(signedIn) render();
 })();
