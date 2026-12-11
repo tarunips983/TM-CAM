@@ -103,4 +103,4 @@ function templates(){const texts={"Material justification":"Procurement of [mate
 if(signedIn){el("account").textContent="Sign out";el("account").onclick=()=>{["adminToken","loggedUser","isAdmin","rememberToken","savedToken"].forEach(k=>localStorage.removeItem(k));};}
 el("search").oninput=el("filter").onchange=()=>{page=1;rows();};el("refresh").onclick=refresh;window.onhashchange=showView;showView();if(signedIn)refresh();
 
-if(signedIn){document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});setInterval(()=>{if(!document.hidden&&!el("dialog").open)refresh();},60000);}
+if(signedIn){document.addEventListener("visibilitychange",()=>{if(!document.hidden&&view!=="excel")refresh();});setInterval(()=>{if(!document.hidden&&view!=="excel"&&!el("dialog").open)refresh();},60000);}

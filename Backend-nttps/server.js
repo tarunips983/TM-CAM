@@ -282,8 +282,13 @@ function mapNoteRow(row) {
 const publicRoutes = new Set(["/login","/register-send-otp","/register-verify","/password-reset-send-otp","/password-reset"]);
 app.use((req,res,next) => {
   if (publicRoutes.has(req.path) && req.method === "POST") return next();
-  authenticateToken(req,res,() => {
+  authenticateToken(req,res,async () => {
     res.set("Cache-Control","private, no-store");
+    if (req.user.role === "admin") {
+      const {data,error} = await supabase.from("users").select("role").eq("id",req.user.id).eq("email",req.user.email).maybeSingle();
+      if (error) return res.status(503).json({message:"Account service is temporarily unavailable."});
+      if (data?.role !== "admin") return res.status(401).json({message:"Session expired. Sign in again."});
+    }
     const editingRegister = /^\/(records|estimates|workflow|work-actions|upload|cl|daily-progress|excel-register)(\/|$)/.test(req.path);
     if (editingRegister && !["GET","HEAD"].includes(req.method) && req.user.role !== "admin")
       return res.status(403).json({message:"Administrator access is required to change office records."});
