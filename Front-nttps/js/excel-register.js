@@ -40,7 +40,7 @@
     for(const column of columns) {
       const th=node("th",column.label);
       th.scope="col";
-      if (["workName","description","work_name"].includes(column.key)) th.className="excel-description";
+      if (["workName","description","work_name","work"].includes(column.key)) th.className="excel-description";
       head.append(th);
     }
     const body=table.createTBody();
@@ -48,18 +48,22 @@
       const tr=body.insertRow();
       columns.forEach((column,index)=>{
         const cell=tr.insertCell();
-        if (["workName","description","work_name"].includes(column.key)) cell.className="excel-description";
+        if (["workName","description","work_name","work"].includes(column.key)) cell.className="excel-description";
         const value=getValue(entry,column);
         const text=value == null || value==="" ? "—" : String(value);
         if(index===0 && openEntry) {
           const open=button(text==="—"?"Open":text,()=>openEntry(entry),"excel-open");
           cell.append(open);
+        } else if (cell.classList.contains("excel-description")) {
+          cell.append(node("span",text,"cell-summary"));
         } else cell.textContent=text;
       });
     });
     scroll.append(table);
     return scroll;
   }
+
+  window.officeTable = registerTable;
 
   function sheetDetail(sheet,entry) {
     const canonical=data[entry.target_kind]?.find(item=>String(item.id)===String(entry.target_id));

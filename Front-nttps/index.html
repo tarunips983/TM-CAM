@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102d35"><title>TM&CAM | Division workspace</title><link rel="stylesheet" href="workspace.css"><script defer src="js/config.js"></script><script defer src="js/workspace.js"></script><script defer src="js/excel-register.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102d35"><title>TM&CAM | Division workspace</title><link rel="stylesheet" href="workspace.css"><link rel="stylesheet" href="office.css"><script defer src="js/config.js"></script><script defer src="js/register-controls.js"></script><script defer src="js/workspace.js"></script><script defer src="js/excel-register.js"></script><script defer src="js/amc.js"></script></head>
 <body><a class="skip" href="#main">Skip to workspace</a>
-<header><div class="identity"><span class="mark" aria-hidden="true">T</span><div><strong>TM&amp;CAM</strong><small>Dr. NTTPS · APGENCO</small></div></div><div class="unit">Stage V <span>/</span> Unit 8 · 800 MW</div><a id="account" class="account" href="login.html">Sign in</a></header>
+<header class="app-header"><button type="button" id="menuToggle" class="menu-toggle" aria-controls="nav" aria-expanded="false">Menu</button><div class="identity"><span class="mark" aria-hidden="true">T</span><div><strong>TM&amp;CAM</strong><small>Dr. NTTPS · APGENCO</small></div></div><div class="unit">Stage V <span>/</span> Unit 8 · 800 MW</div><div class="header-actions"><button id="lookup" type="button" hidden>Find a PR or PO</button><a id="account" class="account" href="login.html">Sign in</a></div></header>
 <div class="shell"><nav id="nav" aria-label="Division workspace"></nav><main id="main">
-<div class="heading"><div><p class="kicker">TM&amp;CAM DIVISION</p><h1 id="heading">Overview</h1></div><button id="refresh">Refresh</button></div>
-<div id="notice" role="status" aria-live="polite"></div><div id="metrics" class="metrics"></div>
-<section id="register"><div class="section-head"><h2 id="listTitle">Recent indents</h2><button id="create" hidden></button></div>
-<div class="filters"><label>Search<input id="search" type="search" placeholder="PR, work, PO or section"></label><label id="filterLabel">Status<select id="filter"></select></label></div>
+<div class="heading"><div><p id="breadcrumb" class="kicker">Stage V / Unit 8</p><h1 id="heading">Overview</h1></div><button id="refresh">Refresh</button></div>
+<div id="notice" role="status" aria-live="polite"></div><div id="metrics" class="metrics"></div><div id="insights"></div>
+<section id="register"><div class="section-head"><h2 id="listTitle">Recent indents</h2><div class="register-actions"><button id="exportRegister" type="button" hidden>Export CSV</button><button id="create" hidden></button></div></div>
+<div class="filters"><label>Search<input id="search" type="search" placeholder="PR, work, PO or section"></label><label id="filterLabel">Status<select id="filter"></select></label><label id="divisionLabel">Division<select id="divisionFilter"></select></label></div>
 <div id="results"></div><div class="pager" id="pager"></div></section><div id="extra"></div>
 </main></div><dialog id="dialog"><div class="dialog-head"><h2 id="dialogTitle"></h2><button id="close" aria-label="Close dialog">Close</button></div><div id="dialogBody"></div><p role="status" id="dialogStatus"></p></dialog></body></html>

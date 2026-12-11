@@ -47,7 +47,7 @@ const layouts = {
 };
 const normalize = s => s.toLowerCase().replace(/[^a-z0-9]/g,"");
 const headerless = new Set(["Sheet1","General"]);
-const headingAliases = new Map([...indent,...estimate,["Work Name","work_name"],["PO Date","pr_date2"],["PR Date","pr_date"]].map(([label,key])=>[normalize(label),key]));
+const headingAliases = new Map([...indent,...estimate,["Work Name","work_name"],["PO Date","pr_date2"],["PR Date","pr_date"],["Estimate Amount","estimateAmount"],["PO Amount","poAmount"],["E-Office Ref","eOfficeRef"],["Estimate Sanction No.","estimateNo"],["Description of work","description"],["AMC Amount","amount"],["E-Office Reference","eOfficeRef"]].map(([label,key])=>[normalize(label),key]));
 
 function cellText(value) {
   if (value == null) return "";
@@ -60,14 +60,19 @@ function cellText(value) {
   return String(value).trim();
 }
 
-function identify(columns) {
+function identify(columns, sheetName) {
   const labels = columns.map(normalize);
   const pr = labels.indexOf("prno");
   if (pr < 0) return null;
   const isIndent = labels.includes("budgethead");
-  if (!isIndent && !labels.some(label=>["descriptionofthework","estimatesanctionno"].includes(label))) return null;
+  const amc = /^a\.?m\.?c\b/i.test(sheetName)&&labels.some(label=>["description","descriptionofwork","workname","nameofthework"].includes(label));
+  if (!isIndent && !amc && !labels.some(label=>["descriptionofthework","estimatesanctionno"].includes(label))) return null;
   const lookup = isIndent ? new Map(indent.map(([label,key])=>[normalize(label),key])) : headingAliases;
-  return [isIndent ? "indents" : "estimates",columns.map(label=>[label,lookup.get(normalize(label))])];
+  return [isIndent ? "indents" : "estimates",columns.map(label=>{
+    const normalized=normalize(label);
+    const description=["description","nameofthework","workname"].includes(normalized);
+    return [label,(!isIndent&&description)?"description":lookup.get(normalized)];
+  })];
 }
 
 function inspectArchive(buffer) {
@@ -121,7 +126,7 @@ export async function readRegister(buffer) {
             continue;
           }
         } else if (!known) {
-          const guess = identify(cells);
+          const guess = identify(cells,name);
           if (!guess) {sawData=true;continue;}
           [layout.kind,mapping]=guess;
           layout.columns=mapping.filter(([label])=>label).map(([label,key])=>({label,key}));
@@ -204,6 +209,18 @@ export function registerExcelRoutes(app, db, secret) {
         rows:sheet.rows.map(({row,raw,values})=>({row,reference:raw,values,...decisions.get(JSON.stringify([sheet.name,row]))}))
       }))
     });
+  });
+  app.post("/excel-register/amc/assign",async(req,res)=>{
+    const {year,estimateId}=req.body;
+    if(typeof year!=="string" || !/^20\d{2}-\d{2}$/.test(year) || !/^\d{1,18}$/.test(String(estimateId))) {
+      return res.status(400).json({message:"Select a financial year and an estimate with a PR number."});
+    }
+    const {data,error}=await db.rpc("tmcam_assign_amc",{p_year:year,p_estimate_id:estimateId});
+    if(error) {
+      const messages={AMC_YEAR_INVALID:"Enter a valid financial year.",AMC_ESTIMATE_NOT_FOUND:"Choose an active estimate with a valid PR number."};
+      return res.status(messages[error.message]?422:500).json({message:messages[error.message]||"The AMC link could not be saved."});
+    }
+    return res.json({added:data});
   });
   app.get("/excel-register",async(req,res)=>{
     const {data,error}=await db.from("tmcam_excel_sheets").select("name,label,kind,columns").order("position");

@@ -1,6 +1,6 @@
 "use strict";
 const el = id => document.getElementById(id);
-const views = {overview:["Overview","◈"],indents:["Indents","▤"],estimates:["Estimates","▧"],workflow:["Workflow","⇄"],excel:["Import Excel","▦"],actions:["Office actions","☷"],templates:["Templates","▣"],tools:["Office tools","⊞"]};
+const views = {overview:["Overview","◈"],indents:["Indents","▤"],estimates:["Estimates","▧"],amc:["AMC","◷"],workflow:["Workflow","⇄"],excel:["Import Excel","▦"],actions:["Office actions","☷"],templates:["Templates","▣"],tools:["Office tools","⊞"]};
 const stages = ["PR Created","Sent","Under review","Completed"];
 const kinds = ["Follow-up","PO / invoice","Maintenance / MOM","Letter / approval","SAP process note"];
 const indentFields = {prNo:"PR number",workName:"Work / material description",amount:"Indent amount",subDivision:"Sub-division",divisionLabel:"Division",recordType:"Record type",prDate:"PR date",budgetHead:"Budget head",poNo:"PO number",prDate2:"PO date",firmName:"Firm",pageNo:"Register page",highValueSpares:"High-value spares",remarks:"Remarks"};
@@ -8,6 +8,7 @@ const estimateFields = {estimateNo:"Estimate number",description:"Description",p
 const actionFields = {kind:"Type",title:"Title",pr_no:"Linked PR number",owner_section:"Responsible section",due_date:"Due date",notes:"Details"};
 const data = {indents:[],estimates:[],actions:[]};
 let registerSheets=[];
+let requestedAmcYear="";
 let errors={}, page=1, view="overview", busy=false, loaded=false;
 const signedIn=!!localStorage.getItem("adminToken");
 let profile={};try { profile=JSON.parse(localStorage.getItem("loggedUser") || "{}") || {}; } catch {}
@@ -35,7 +36,7 @@ async function refresh(){if(busy||!signedIn)return;busy=true;el("refresh").disab
       delete errors[key];
     } catch {errors[key]=true;}
   });
-  requests.push(api("/excel-register").then(sheets=>{registerSheets=sheets;}).catch(()=>{}));
+  requests.push(api("/excel-register").then(sheets=>{registerSheets=sheets;delete errors.registers;}).catch(()=>{errors.registers=true;}));
   await Promise.all(requests);
   loaded=true;busy=false;el("refresh").disabled=false;render();
 }
@@ -50,32 +51,50 @@ function nav(){
     if(view===key)a.setAttribute("aria-current","page");
     return a;
   };
-  const links=Object.entries(views)
-    .filter(([key])=>key!=="excel"||canEdit)
-    .map(([key,[title,glyph]])=>navLink(key,title,glyph));
+  const divider=label=>node("span",label,"nav-group-label");
+  const primary=["overview","indents","estimates","amc","workflow"];
+  const office=["actions","templates","tools",...(canEdit?["excel"]:[])];
+  const links=[divider("Workspace"),...primary.map(key=>navLink(key,...views[key]))];
   const standard=new Set(["Indents","Estimates Pos"]);
-  const sheetLinks=registerSheets.filter(sheet=>!standard.has(sheet.name))
+  const sheetLinks=registerSheets.filter(sheet=>!standard.has(sheet.name)&&!amcSheetYear(sheet.name))
     .map(sheet=>navLink(sheetRoute(sheet),sheet.label,"▤"));
+  links.push(divider("Office"),...office.map(key=>navLink(key,...views[key])));
   if(sheetLinks.length){
-    const divider=node("span","Registers","nav-group-label");
-    links.push(divider,...sheetLinks);
+    const other=node("details",null,"register-group");
+    other.open=view.startsWith("register/")||el("nav").querySelector(".register-group")?.open||false;
+    other.append(node("summary","Other registers"),...sheetLinks);
+    links.push(other);
   }
   el("nav").replaceChildren(...links);
 }
 function showView(){
-  view=location.hash.slice(1);
+  const [path,query]=location.hash.slice(1).split("?");
+  const params=new URLSearchParams(query||"");
+  view=path;
+  requestedAmcYear="";
+  if(path.startsWith("amc/")){view="amc";requestedAmcYear=path.slice(4);}
+  if(path.startsWith("register/")){
+    let year="";
+    try{year=amcSheetYear(decodeURIComponent(path.slice(9)));}catch{}
+    if(year){view="amc";requestedAmcYear=year;}
+  }
   if(!Object.hasOwn(views,view)&&!view.startsWith("register/"))view="overview";
   page=1;
   el("search").value="";
   el("filter").replaceChildren();
+  const division=params.get("division")||"";
+  selectOptions(el("divisionFilter"),[[division,division]]);
+  el("nav").classList.remove("menu-open");
+  el("menuToggle").setAttribute("aria-expanded","false");
   render();
 }
 function render(){
-  nav();el("heading").textContent=views[view]?.[0]||currentSheet()?.label||"Register";el("extra").replaceChildren();el("metrics").replaceChildren();el("register").hidden=true;el("refresh").hidden=!signedIn;
+  nav();el("heading").textContent=views[view]?.[0]||currentSheet()?.label||"Register";el("extra").replaceChildren();el("metrics").replaceChildren();el("insights").replaceChildren();el("register").hidden=true;el("refresh").hidden=!signedIn;el("lookup").hidden=!signedIn;
   if(!signedIn){el("notice").textContent="";const b=node("div",null,"banner");b.append(node("h2","Division workspace"),node("p","Sign in to open indents, estimates and pending office work."),link("Sign in to workspace","login.html"));el("extra").append(b);return;}
   if(!busy)el("notice").textContent=Object.keys(errors).length?"Could not refresh "+Object.keys(errors).join(", ")+". Select Refresh to retry.":"";
   if(view==="templates")return templates();
   if(view==="tools")return officeTools();
+  if(view==="amc"){if(window.showAmc)return window.showAmc(requestedAmcYear);return;}
   if(view==="excel" && window.showExcelImport)return window.showExcelImport();
   if(view.startsWith("register/")) {
     if(window.showSheetRegister && currentSheet()) return window.showSheetRegister(currentSheet());
@@ -86,16 +105,32 @@ function render(){
     const items=view==="overview"?[["Indents","indents",data.indents.length],["Estimates","estimates",data.estimates.length],["Sent for review","workflow",data.indents.filter(r=>["Sent","Under review"].includes(statusOf(r))).length],["Open actions","actions",data.actions.filter(r=>!r.completed).length]]:stages.map(s=>[s,"workflow",data.indents.filter(r=>statusOf(r)===s).length]);
     items.forEach(([label,target,count],i)=>{const b=button("",()=>{if(view==="workflow"){el("filter").value=label;page=1;rows();}else {jump(target);if(i===2)setTimeout(()=>{el("filter").value="In review queue";rows();},0);if(i===3)setTimeout(()=>{el("filter").value="Open";rows();},0);}},"metric");const source=view==="workflow"||target==="workflow"?"indents":target;b.append(node("span",label),node("b",loaded&&!errors[source]?String(count):"—"));el("metrics").append(b);});
   }
+  if(view==="overview"&&loaded) renderDivisionOverview();
   const type=selectedType();el("register").hidden=false;el("listTitle").textContent=({overview:"Recent indents",workflow:"Indent routing",indents:"Indent register",estimates:"Estimate register",actions:"Action register"})[view];
   el("create").hidden=!canEdit;el("create").textContent=type==="actions"?"Add action":type==="estimates"?"Add estimate":"Add indent";el("create").onclick=()=>edit(type);
   el("search").placeholder=type==="actions"?"Title, PR, section or type":"PR, description, PO or division";
+  el("divisionLabel").hidden=!["indents","estimates","workflow"].includes(view);
+  const division=el("divisionFilter").value;
+  const divisions=divisionOptions(data[type],r=>divisionOf(r,type));
+  selectOptions(el("divisionFilter"),[["All divisions",""],...divisions.map(([label,count])=>[label+" ("+count+")",label])]);
+  if(divisions.some(([label])=>label===division))el("divisionFilter").value=division;
+  else if(!loaded&&division)selectOptions(el("divisionFilter"),[[division,division]]);
   const selected=el("filter").value;const opts=Array.from(new Set([...((type==="indents")?stages:type==="actions"?["Open","Pending","Overdue","Completed"]:[]),...data[type].map(r=>statusOf(r,type))]));if(view==="workflow")opts.push("In review queue");
   selectOptions(el("filter"),[["All statuses",""],...opts.map(s=>[s,s])]);if(opts.includes(selected))el("filter").value=selected;
   rows();
 }
 function rows(){
   const type=selectedType(),term=el("search").value.trim().toLowerCase(),filter=el("filter").value;
-  const list=data[type].filter(r=>{const s=statusOf(r,type);return (!filter||s===filter||(filter==="Open"&&!r.completed)||(filter==="In review queue"&&["Sent","Under review"].includes(s))) && (!term||Object.values(r).some(v=>v!=null&&String(v).toLowerCase().includes(term)));});
+  const division=el("divisionLabel").hidden?"":el("divisionFilter").value;
+  const list=data[type].filter(r=>{const s=statusOf(r,type);return (!division||divisionOf(r,type)===division) && (!filter||s===filter||(filter==="Open"&&!r.completed)||(filter==="In review queue"&&["Sent","Under review"].includes(s))) && (!term||Object.values(r).some(v=>v!=null&&String(v).toLowerCase().includes(term)));});
+  const exportButton=el("exportRegister");
+  exportButton.hidden=!["indents","estimates","workflow"].includes(view);
+  exportButton.disabled=!list.length;
+  exportButton.onclick=()=>{
+    const headings=type==="indents"?{...indentFields,prStatus:"Workflow stage",pendingWith:"Pending with"}:estimateFields;
+    const keys=Object.keys(headings);
+    downloadRegisterCsv(view+".csv",Object.values(headings),list.map(record=>keys.map(key=>record[key])));
+  };
   const max=Math.max(1,Math.ceil(list.length/12));page=Math.max(1,Math.min(max,page));const result=el("results");result.replaceChildren();el("pager").replaceChildren();
   if(!list.length){result.append(node("p",!loaded?"Loading…":errors[type]?"Register unavailable.":"No matching records.","empty"));return;}
   const visible=list.slice((page-1)*12,page*12);
@@ -105,6 +140,68 @@ function rows(){
     summary.append(node("strong",title),node("span",refs.filter(Boolean).join(" · ")||"Record "+r.id,"meta"));b.append(summary,node("span",statusOf(r,type),"tag"),node("span","›","arrow"));result.append(b);});
   const prev=button("Previous",()=>{page--;rows();}),next=button("Next",()=>{page++;rows();});prev.disabled=page===1;next.disabled=page===max;
   el("pager").append(prev,node("span",`${(page-1)*12+1}–${Math.min(page*12,list.length)} of ${list.length}`),next);
+}
+function renderDivisionOverview(){
+  const panel=node("section",null,"division-overview");
+  const title=node("div",null,"section-head");
+  title.append(node("h2","Division workload"),link("Open AMC","#amc"));
+  panel.append(title);
+  const totals=new Map();
+  for(const [type,rows] of [["indents",data.indents],["estimates",data.estimates]]){
+    for(const record of rows){
+      const division=divisionOf(record,type);
+      const counts=totals.get(division)||{indents:0,estimates:0};
+      counts[type]++;
+      totals.set(division,counts);
+    }
+  }
+  const ledger=node("div",null,"division-ledger");
+  const leading=[...totals].sort(([,a],[,b])=>b.indents+b.estimates-a.indents-a.estimates).slice(0,8);
+  for(const [division,{indents,estimates}] of leading){
+    const row=node("div",null,"division-row");
+    const byDivision=encodeURIComponent(division);
+    row.append(node("strong",division),
+      link(indents.toLocaleString("en-IN")+" indents","#indents?division="+byDivision),
+      link(estimates.toLocaleString("en-IN")+" estimates","#estimates?division="+byDivision));
+    ledger.append(row);
+  }
+  panel.append(ledger);
+  el("insights").append(panel);
+}
+
+function openLookup(){
+  const body=openDialog("Find a PR or PO");
+  const label=node("label","PR, PO number or work description");
+  const search=node("input");
+  search.type="search";search.placeholder="Search indents and estimates";
+  label.append(search);
+  const results=node("div");
+  body.append(label,results);
+  function searchRecords(){
+    results.replaceChildren();
+    const phrase=search.value.trim().toLowerCase();
+    if(phrase.length<2){results.append(node("p","Enter at least two characters.","empty"));return;}
+    const matches=[];
+    for(const type of ["indents","estimates"]){
+      for(const row of data[type]){
+        const title=row.workName||row.description||"Untitled work";
+        const exact=[row.prNo,row.poNo].some(value=>String(value??"").trim().toLowerCase()===phrase);
+        if(exact||[row.prNo,row.poNo,row.estimateNo,title].some(value=>String(value??"").toLowerCase().includes(phrase)))matches.push({row,type,title,exact});
+      }
+    }
+    matches.sort((a,b)=>Number(b.exact)-Number(a.exact));
+    for(const {row,type,title} of matches.slice(0,18)){
+      const result=button("",()=>detail(type,row),"entry lookup-entry");
+      const text=node("span");
+      const label=[type==="indents"?"Indent":"Estimate",row.prNo&&"PR "+row.prNo,row.poNo&&"PO "+row.poNo,divisionOf(row,type)].filter(Boolean).join(" · ");
+      text.append(node("strong",title),node("span",label,"meta"));
+      result.append(text,node("span","›","arrow"));results.append(result);
+    }
+    if(!matches.length)results.append(node("p","No matching records.","empty"));
+    if(matches.length>18)results.append(node("p","Showing 18 matches. Refine your search.","meta"));
+  }
+  search.oninput=searchRecords;
+  searchRecords();search.focus();
 }
 function detailsList(parent,fields,r){const dl=node("dl",null,"details");for(const [key,label] of Object.entries(fields)){const d=node("div");d.append(node("dt",label),node("dd",["amount","grossAmount","netAmount","estimateAmount","poAmount"].includes(key)?money(r[key]):String(r[key]??"").trim()||"—"));dl.append(d);}parent.append(dl);}
 function matching(pr,rows,key){const ref=String(pr||"").trim().toLowerCase();return ref?rows.filter(r=>String(r[key]||"").trim().toLowerCase()===ref):[];}
@@ -147,6 +244,11 @@ function templates(){const texts={"Material justification":"Procurement of [mate
   for(const [title,text] of Object.entries(texts)){const p=node("section");p.append(node("h2",title),node("p",text,"template"),button("Copy text",async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(text);b.textContent="Copied";}catch{b.textContent="Select the text above to copy";}}));el("extra").append(p);}
 }
 if(signedIn){el("account").textContent="Sign out";el("account").onclick=()=>{["adminToken","loggedUser","isAdmin","rememberToken","savedToken"].forEach(k=>localStorage.removeItem(k));};}
-el("search").oninput=el("filter").onchange=()=>{page=1;rows();};el("refresh").onclick=refresh;window.onhashchange=showView;showView();if(signedIn)refresh();
+el("menuToggle").onclick=()=>{
+  const open=el("nav").classList.toggle("menu-open");
+  el("menuToggle").setAttribute("aria-expanded",String(open));
+};
+el("lookup").onclick=openLookup;
+el("search").oninput=el("filter").onchange=el("divisionFilter").onchange=()=>{page=1;rows();};el("refresh").onclick=refresh;window.onhashchange=showView;showView();if(signedIn)refresh();
 
-if(signedIn){document.addEventListener("visibilitychange",()=>{if(!document.hidden&&view!=="excel"&&!view.startsWith("register/"))refresh();});setInterval(()=>{if(!document.hidden&&view!=="excel"&&!view.startsWith("register/")&&!el("dialog").open)refresh();},60000);}
+if(signedIn){document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!["excel","amc"].includes(view)&&!view.startsWith("register/"))refresh();});setInterval(()=>{if(!document.hidden&&!["excel","amc"].includes(view)&&!view.startsWith("register/")&&!el("dialog").open)refresh();},60000);}
