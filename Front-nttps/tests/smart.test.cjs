@@ -2,11 +2,11 @@
 const fs=require('node:fs')
 const path=require('node:path')
 const vm=require('node:vm')
-const code=fs.readFileSync(path.join(__dirname,'../js/smart.js'),'utf8').split('if(!localStorage.getItem("adminToken"))')[0]
+const code=fs.readFileSync(path.join(__dirname,'../js/desk.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/smart.js'),'utf8').split('deskStart();')[0]
 const setup=`
 const assert=require('node:assert/strict')
 class Element{
- constructor(s){this.tag=s;this.style={setProperty(){}};this.children=[];this.classList={remove(){}};this.files=[]}
+ constructor(s){this.tag=s;this.style={setProperty(){}};this.scrollTop=0;this.clientWidth=980;this.clientHeight=512;this.scrollWidth=2170;this.children=[];this.classList={remove(){},add(){},contains(){return false},toggle(){}};this.files=[]}
  append(...x){this.children.push(...x)}
  replaceChildren(...x){this.children=x}
  add(x){this.append(x)}
@@ -24,6 +24,7 @@ globalThis.Option=Element;globalThis.scrollTo=()=>{};globalThis.print=()=>{};glo
 
 `
 const checks=`
+const matchMedia=()=>({matches:false});document.body=new Element();const localStorage={getItem(){return null},setItem(){}},cancelAnimationFrame=()=>{},ResizeObserver=class{observe(){}disconnect(){}};
 admin=true;person='Test'
 let sheet={name:'PR',rows:[{line:1,cells:['PR no','Description','SAP Item No','Qty','Rate']},{line:2,cells:['0005','Test','010','5','2']},{line:3,cells:['0005','Test2','020','3','4']}]};
 let r=prepare([guess(sheet)],'test')
@@ -52,5 +53,15 @@ assert.equal(fy('2026-03-31'),'2025-26')
 assert.equal(fy('2026-04-01'),'2026-27')
 live=[{type:'Indents',Title:'DM plant repairs'}]
 assert.equal(waterCandidates().length,1)
+assert.equal(statusGroup({Status:'Pending','Due date':'2000-01-01'}),'Overdue')
+assert.equal(displayValue({Amount:0},'Amount'),'₹0')
+assert.equal(displayValue({'Expiry date':'2027-01-10'},'Due date'),'2027-01-10')
+let large=Array.from({length:3341},(_,i)=>({_id:'row'+i,type:'PR',Title:'Work '+i,Amount:i}))
+live=all=large; f={};go('Master work')
+assert.equal(deskRows.length,3341)
+assert.equal(printableTable(['Header'],[[1],[2]]).textContent,'2')
+assert.ok(deskCols.includes('PR number'))
+mode='Cards';draw();assert.equal(deskRows.length,3341)
+
 `
 vm.runInNewContext(setup+'\n'+code+'\n'+checks,{require,console,structuredClone,crypto})
