@@ -231,6 +231,7 @@ function deskStart(){
  toggle.onclick=()=>{if(matchMedia("(max-width:960px)").matches)side.classList.toggle("open");else document.body.classList.toggle("folded")};
  document.addEventListener("keydown",ev=>{
  if(reportOpen){if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="p"){ev.preventDefault();document.querySelector(".print-actions .primary")?.click()}return}
+ if(document.querySelector(".writer[open]"))return;
  if(ev.key==="Escape"&&!dialog.open){side.classList.remove("open");document.body.classList.remove("expanded","filter-open")}
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="k"&&!dialog.open){ev.preventDefault();$("#search").focus();$("#search").select()}
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="p"){

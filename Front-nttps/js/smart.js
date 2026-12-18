@@ -64,7 +64,7 @@ function render(){
  for(const [g,ts] of Object.entries(groups)){nav.append(E("small",g));for(let t of ts)if(admin||!["Excel import","Access","Recycle bin","History","Settings"].includes(t))nav.append(btn(t,()=>go(t),view===t?"active":""))}nav.scrollTop=scroll;
  const title=query?"Search results":view,h=$("#heading");h.replaceChildren(box("",E("div",(f.Division||"All divisions")+"   /   "+(f["Sub-division"]||"All sub-divisions"),"cap"),E("h1",title)),btn("Refresh",refresh));
  if(view==="Overview"&&!query)h.append(btn("Print summary",summaryReport));h.append(btn("Filters",()=>document.body.classList.toggle("filter-open"),"mobile-filters"));
- if(admin)h.append(btn("+ New "+({Indents:"indent",Estimates:"estimate","Master work":"work",Actions:"action",Invoices:"invoice",Meetings:"meeting",Documents:"document"}[view]||(types.includes(view)?view:"work")),()=>edit({type:types.includes(view)?view:"Master work"}),"primary"));
+ if(admin&&view!=="Templates")h.append(btn("+ New "+({Indents:"indent",Estimates:"estimate","Master work":"work",Actions:"action",Invoices:"invoice",Meetings:"meeting",Documents:"document"}[view]||(types.includes(view)?view:"work")),()=>edit({type:types.includes(view)?view:"Master work"}),"primary"));
  const filters=$("#filters");filters.replaceChildren();if(!["Settings","Access","History","Templates","Excel import"].includes(view)){
  for(let k of ["Division","Sub-division","FY"]){
  let s=opt([...({"Division":["TM&CAM"],"Sub-division":["Water System","Unassigned","SD-I","SD-II","SD-III","SD-IV"],FY:Array.from({length:6},(_,i)=>fy((+today().slice(0,4)-2+i)+"-04-01"))})[k],...values(k)],f[k],"All "+(k==="FY"?"financial years":k.toLowerCase()+"s"));s.title=k;s.setAttribute("aria-label",k);s.onchange=()=>{deskPosition=0;f[k]=s.value;render()};filters.append(s)}
@@ -162,6 +162,7 @@ function edit(seed){
  if(t==="Settings")form.append(E("p","Use Parent for hierarchy. Workflow options use | between stages. Abbreviation options contain the expanded phrase."));
  if(t==="Documents")form.append(E("p","Use Folder for the parent path. To upload a new version, edit the document and attach its replacement."));
  
+
  if(t==="Access")form.append(E("p","Active grants this signed-in account read access to every Smart Office record and attachment in the exact division. Classic permissions are separate."));
  if(t==="Shutdown")form.append(E("p","Record clearance references only. This register does not issue operational permits."));
  if(t==="Budget")form.append(E("p","Enter outstanding commitments only. Actual spend is recorded separately. Linked PRs and invoices are not added again."));
@@ -177,6 +178,7 @@ function edit(seed){
  if(k==="Title"||k==="Email")e.required=true;if(x._v&&["PR","PO"].includes(t)&&["Ref",refKey(t)].includes(k))e.readOnly=true;if(multi||k==="Title")l.className="wide";
  (base.includes(k)?g:more).append(l)}
  if(refKey(t)&&controls.Ref&&controls[refKey(t)]){let k=refKey(t);controls.Ref.onchange=()=>controls[k].value=controls.Ref.value;controls[k].onchange=()=>controls.Ref.value=controls[k].value}
+ if(t==="Outward"&&x.Document&&controls.Remarks){controls.Remarks.readOnly=true;form.append(E("p","Use Open draft to change letter content. This form edits the register details."))}
  if(controls.Date)controls.Date.onchange=()=>{if(controls.Date.value)controls.FY.value=fy(controls.Date.value)};
  if(controls.Route)controls.Route.onchange=()=>{let stages=routeMap[controls.Route.value]?.split("|");if(stages){controls.Stage.value=stages[0];controls.Stage.list.replaceChildren(...stages.map(s=>new Option(s,s)))}};
  let lines=structuredClone(x.lines||[]),grid=box(""),totals=E("p"),files=input("","file");files.multiple=true;
@@ -212,7 +214,7 @@ function detail(x){
  if(x.type==="Maintenance"&&x["Next maintenance date"])tools.append(btn("Schedule next",()=>edit({...child(x,"Maintenance"),Category:x.Category,"Due date":x["Next maintenance date"],"Interval days":x["Interval days"]})));
  }
  if(x.type==="Workflow")workflowBar(x,panel);
- if(business(x)){let printAction=btn("Print / PDF",()=>recordReport(x,links),"ink");printAction.setAttribute("data-print","");tools.append(btn("Draft letter",()=>templates(x)),printAction)}
+ if(business(x)){let printAction=btn("Print / PDF",()=>recordReport(x,links),"ink");printAction.setAttribute("data-print","");if(x.type==="Outward"&&x.Status==="Draft")tools.append(btn("Open draft",()=>templates(x,true),"primary"));tools.append(btn("Draft letter",()=>templates(x)),printAction)}
  if(x["Pending since"]&&!done(x))panel.append(E("p",days(x["Pending since"])+" days pending · "+(x["Pending with"]||x.Owner||"Unassigned")));
  if(x["Progress %"]){let p=E("progress");p.max=100;p.value=num(x["Progress %"]);panel.append(p)}
  if(x.type==="Documents"&&admin)tools.append(btn(x.Favorite==="Yes"?"Unfavorite":"Favorite",()=>save([{...x,Favorite:x.Favorite==="Yes"?"No":"Yes"}])));if(["PR","PO","Indents","Spares","Estimates"].includes(x.type)){let peers=similar(x);if(peers.length)panel.append(btn("Compare matching purchases · "+peers.length,()=>compare([x,...peers])))}
@@ -238,9 +240,17 @@ function words(amount){
  function say(n){if(n<20)return a[n];for(let [v,k] of [[1e7,"Crore"],[1e5,"Lakh"],[1e3,"Thousand"],[100,"Hundred"]])if(n>=v)return say(Math.floor(n/v))+" "+k+(n%v?" "+say(n%v):"");return b[Math.floor(n/10)]+(n%10?" "+a[n%10]:"")}
  let p=Math.round(amount*100);return "Rupees "+say(Math.floor(p/100))+(p%100?" and "+say(p%100)+" Paise":"")+" Only"
 }
-function templates(x={}){
- let panel=view==="Templates"&&!x.type?content:modal("Letter centre");panel.replaceChildren();
- let s=opt([...lists[46],...lists[18],"Cover letter","Follow-up note","Estimate abstract"],x.type==="PO"?"Vendor reminder":"Material justification"),a=input("","area");a.className="draft";
+function templates(x={},resume=false,initial=""){
+ if(view==="Templates"&&!x.type&&!initial){
+  const types=uniq(["Blank letter",...lists[46],...lists[18],"Cover letter","Follow-up note","Estimate abstract"]);
+  const panel=box("panel",E("h2","Letter studio"),E("p","Create an A4 letter here, or open a register record and choose Draft letter to fill in its details."));
+  const q=input("","search"),choices=box("grid");
+  q.placeholder="Find a letter template";
+  const list=()=>choices.replaceChildren(...types.filter(k=>norm(k).includes(norm(q.value))).map(k=>btn(k,()=>templates({},false,k),k==="Blank letter"?"primary":"")));
+  q.oninput=list;list();panel.append(row(q,btn("Open saved drafts",()=>{f={};go("Saved drafts",r=>r.type==="Outward"&&r.Status==="Draft")})),choices);
+  content.append(panel);return
+ }
+ let s=opt(["Blank letter",...lists[46],...lists[18],"Cover letter","Follow-up note","Estimate abstract"],initial||(x.type==="PO"?"Vendor reminder":"Material justification"));s.remove(0);
  function draft(){
  const title=x.Title||"[Name of work]",eq=x.Equipment||"[Equipment]",ref=[x.Ref,x["PR number"]&&"PR "+x["PR number"],x["PO number"]&&"PO "+x["PO number"],x.Date].filter(Boolean).join(" · ")||"[Verified reference and date]",cost=x.Amount?money(x.Amount)+" ("+words(num(x.Amount))+")":"[Verified amount]",reason=x.Necessity||x["Necessity of work"]||x.Justification||x.Purpose||"[Necessity and supporting facts]";
  let body="The proposal relating to "+title+" is submitted for kind consideration and necessary action.\n\n"+reason+"\n\n[Specific request and supporting details]";
@@ -248,10 +258,8 @@ function templates(x={}){
  if(/justification|necessity|brief|procurement|indent|estimate|sanction|administrative/i.test(s.value))body="The following requirement is submitted for consideration in respect of "+eq+".\n\nScope of work\n"+(x["Detailed scope of work"]||title)+"\n\nNecessity\n"+reason+"\n\nEstimated value  "+cost+"\n"+(x.lines||[]).map(r=>[r.Description,r.Quantity,r.Unit,money(r.Value)].join("  ")).join("\n")+"\n\nIt is requested that the proposal may kindly be examined for further necessary action.";
  if(/certificate/i.test(s.value))body="DRAFT FOR VERIFICATION\n\nWork  "+title+"\nAgency  "+(x.Vendor||"[Agency]")+"\nPeriod  [From] to [To]\nMeasurement / SES reference  "+(x["Measurement book reference"]||x["SES number"]||"[Reference]")+"\n\n[Insert the finding of the authorized officer after verification of scope, measurements and supporting records.]";
  if(/advance|voucher|refund/i.test(s.value))body=title+"\n\n"+reason+"\n\nAmount received  "+(x["Amount received"]||"[Amount]")+"\nActual expenditure  "+(x["Actual expenditure"]||"[Amount]")+"\nUnspent balance  "+(x["Unspent balance"]??"[Balance]")+"\n\nThe particulars are submitted for consideration of the requested action.";
- a.value=["ANDHRA PRADESH POWER GENERATION CORPORATION LIMITED","Dr. Narla Tata Rao Thermal Power Station, Ibrahimpatnam","Stage V · "+(x.Unit||"Unit 8")+" · "+(x.Division||"TM&CAM")+" Division",x["Sub-division"]||"[Sub-division]","","Lr. No. [To be allotted]                                  Date  "+today(),"From  [Designation]","To  "+(/vendor|quotation/i.test(s.value)&&x.Vendor?x.Vendor:"[Addressee]"),"","Sir / Madam,","","Sub  Dr. NTTPS – "+title+" – "+s.value+" – Reg.","Ref  "+ref,"",body,"","Enclosures  [List]","","[Signature designation]","Copy submitted to  [Authority]"].join("\n")}
- s.onchange=draft;draft();let controls=row(s,btn("Copy text",async()=>{try{await navigator.clipboard.writeText(a.value);notify("Copied")}catch{a.select()}}),btn("Word (.doc)",()=>{let p=E("pre",a.value);p.style.whiteSpace="pre-wrap";download("Draft.doc",new Blob(['<meta charset="utf-8">'+p.outerHTML],{type:"application/msword"}))}),btn("Print / PDF",()=>letterReport(a.value)));
- if(admin)controls.append(btn("Save draft",()=>save([{...child(x,"Outward"),Title:s.value+" – "+(x.Title||"Draft"),Date:today(),Status:"Draft",Remarks:a.value,Division:x.Division||f.Division||"TM&CAM","Sub-division":x["Sub-division"]||f["Sub-division"]||""}])));
- panel.append(E("p","Choose a template or open a record and select Draft letter. Verify all bracketed fields before issue."),controls,a)
+ return ["ANDHRA PRADESH POWER GENERATION CORPORATION LIMITED","Dr. Narla Tata Rao Thermal Power Station, Ibrahimpatnam","Stage V · "+(x.Unit||"Unit 8")+" · "+(x.Division||"TM&CAM")+" Division",x["Sub-division"]||"[Sub-division]","","Lr. No. [To be allotted]                                  Date  "+today(),"From  [Designation]","To  "+(/vendor|quotation/i.test(s.value)&&x.Vendor?x.Vendor:"[Addressee]"),"","Sir / Madam,","","Sub  Dr. NTTPS – "+title+" – "+s.value+" – Reg.","Ref  "+ref,"",body,"","Enclosures  [List]","","[Signature designation]","Copy submitted to  [Authority]"].join("\n")}
+ openLetter(x,s,()=>s.value==="Blank letter"?"":draft(),resume)
 }
 const clean=s=>norm(s).replace(/[^a-z0-9]/g,""),aliases={prno:"PR number",pr:"PR number",pono:"PO number",po:"PO number",ponowono:"PO number",prdate:"Date",podate:"Date",indentdate:"Date",workname:"Title",description:"Title",materialdescription:"Title",descriptionofthework:"Title",nameofwork:"Title",workdescription:"Title",subject:"Title",material:"Title",equipmentname:"Equipment",subdivision:"Sub-division",firm:"Vendor",nameofthefirm:"Vendor",vendorname:"Vendor",contractor:"Vendor",financialyear:"FY",amount:"Amount",estimateamount:"Amount",grossamount:"Amount",invoiceno:"Ref",estimateno:"Ref",estimatesanctionno:"Ref",indentno:"Ref",amcno:"Ref",advance:"Ref",referenceno:"Ref",invoicenumber:"Ref",amcnumber:"Ref",indentnumber:"Ref",estimatenumber:"Ref",temporaryadvancereference:"Ref",workid:"Work ID",drawingtitle:"Title",materialcode:"Material code",sapitemno:"SAP item number",itemno:"SAP item number",qty:"Quantity",uom:"Unit of measurement",duedate:"Due date",responsibleofficer:"Owner",slno:"",sno:""};
 const destinations=types.filter(t=>!["Settings","Access"].includes(t)),keys=uniq([...destinations.flatMap(fields),"Quantity","Rate"]),lookup=new Map(keys.map(k=>[clean(k),k]));
@@ -409,4 +417,4 @@ $("#menu").onclick=()=>$("aside").classList.toggle("open");$("#assist").onclick=
 $("#search").oninput=e=>{resetDesk();query=e.target.value;focus=null;picked.clear();if(query&&["Settings","Access","Recycle bin"].includes(view))view="Master work";render()};
 deskStart();
 if(!localStorage.getItem("adminToken"))location.replace("login.html?redirect=index.html");else refresh();
-setInterval(()=>{if(!document.hidden&&!dialog.open&&!busy&&view==="Overview"&&!query)refresh()},60000);
+setInterval(()=>{if(!document.hidden&&!dialog.open&&!document.querySelector(".writer[open]")&&!busy&&view==="Overview"&&!query)refresh()},60000);
