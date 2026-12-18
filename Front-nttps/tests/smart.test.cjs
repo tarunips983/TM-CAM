@@ -26,6 +26,7 @@ globalThis.Option=Element;globalThis.scrollTo=()=>{};globalThis.print=()=>{};glo
 const checks=`
 const matchMedia=()=>({matches:false});document.body=new Element();const localStorage={getItem(){return null},setItem(){}},cancelAnimationFrame=()=>{},ResizeObserver=class{observe(){}disconnect(){}};
 admin=true;person='Test'
+assert.equal(Object.keys(f).length,0);live=all=[{type:'Indents',Title:'Classic',_id:'old'},{type:'Indents',Title:'Water','Sub-division':'Water System',_id:'new'}];assert.equal(filtered().length,2);go('Indents');assert.equal(filtered().length,2);f['Sub-division']='Water System';assert.equal(filtered().length,1);f={};live=all=[]
 let sheet={name:'PR',rows:[{line:1,cells:['PR no','Description','SAP Item No','Qty','Rate']},{line:2,cells:['0005','Test','010','5','2']},{line:3,cells:['0005','Test2','020','3','4']}]};
 let r=prepare([guess(sheet)],'test')
 console.log(r.map(x=>x.Result),r[0]?.Error,r[0]?.record?.Amount,r[0]?.record?.Ref)
