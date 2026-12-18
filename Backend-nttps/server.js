@@ -9,6 +9,7 @@ import jwt from "jsonwebtoken";
 
 import cron from "node-cron";
 import { createClient } from "@supabase/supabase-js";
+import { smartOffice } from "./smart.js";
 import { registerExcelRoutes } from "./excel-register.js";
 import { workspaceRoutes } from "./workspace.js";
 import { registerCodeRoutes } from "./auth-codes.js";
@@ -298,6 +299,7 @@ app.use((req,res,next) => {
 app.use("/uploads", express.static(new URL("./uploads/", import.meta.url).pathname, {index:false}));
 workspaceRoutes(app, supabase, mapRecordRow);
 registerExcelRoutes(app, supabase, JWT_SECRET);
+smartOffice(app, supabase);
 
 async function activeRows(table) {
   const rows = [];
