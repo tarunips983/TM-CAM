@@ -138,7 +138,9 @@ function openLetter(x,template,makeText,resume=false){
  function command(cmd,val=null){
   activate();snapshot();document.execCommand("styleWithCSS",false,true);document.execCommand(cmd,false,val);remember();mark()
  }
+ let nextSize="";
  function fontSize(size){
+  nextSize=size;
   activate();snapshot();
   document.execCommand("styleWithCSS",false,false);document.execCommand("fontSize",false,"7");
   for(let e of paper.querySelectorAll('font[size="7"]')){e.removeAttribute("size");e.style.fontSize=size+"pt"}
@@ -258,7 +260,7 @@ function openLetter(x,template,makeText,resume=false){
   const record={...(editing||{...child(x,"Outward"),Date:today(),Status:"Draft",Division:x.Division||f.Division||"TM&CAM","Sub-division":x["Sub-division"]||f["Sub-division"]||""}),Title:caption.value.trim(),Remarks:paper.innerText,Document:{content:read(),template:template.value,wide,margin,revision:1}};
   const item=entry(record);
   try{
-   await post("",[item]);editing={...record,_id:item.id,_v:item.version+1};dirty=revision!==version;
+   await post("",[item]);savedHere=true;editing={...record,_id:item.id,_v:item.version+1};dirty=revision!==version;
    showHint("Saved to Outward · version "+editing._v);
    await refresh()
   }catch(e){showHint(e.message)}
@@ -269,7 +271,7 @@ function openLetter(x,template,makeText,resume=false){
   if(dirty&&!confirm("Discard the changes since the last save?"))return;
   pop.close()
  }
- let revision=0;
+ let revision=0,savedHere=false;
 
  function protect(ev){if(dirty||saving){ev.preventDefault();ev.returnValue=""}}
  function shortcut(e){
@@ -283,17 +285,18 @@ function openLetter(x,template,makeText,resume=false){
  }
  function exportDoc(){try{exportLetterDocx(paper,caption.value,wide,margin)}catch(e){showHint("Could not export this document. Try Print / PDF.")}}
  pop.oncancel=e=>{e.preventDefault();close()};
- pop.onclose=()=>{window.removeEventListener("beforeunload",protect);document.removeEventListener("selectionchange",remember);document.removeEventListener("keydown",shortcut,true);clearTimeout(timer);pop.remove()};
+ pop.onclose=()=>{window.removeEventListener("beforeunload",protect);document.removeEventListener("selectionchange",remember);document.removeEventListener("keydown",shortcut,true);clearTimeout(timer);pop.remove();if(savedHere&&dialog.open&&x._id){const latest=find(x._id);if(latest)detail(latest)}};
  document.addEventListener("selectionchange",remember);document.addEventListener("keydown",shortcut,true);window.addEventListener("beforeunload",protect);
  let lastType="",lastTime=0;
  paper.onbeforeinput=e=>{if(e.inputType==="historyUndo"||e.inputType==="historyRedo"){e.preventDefault();return e.inputType==="historyUndo"?travel(undo,redo):travel(redo,undo)}
  if(e.inputType!==lastType||Date.now()-lastTime>650||!["insertText","deleteContentBackward"].includes(e.inputType))snapshot();lastTime=Date.now();lastType=e.inputType};
- paper.oninput=mark;caption.oninput=mark;
+ paper.oninput=()=>{if(nextSize){for(let e of paper.querySelectorAll('font[size="7"]')){e.removeAttribute("size");e.style.fontSize=nextSize+"pt"}}mark()};caption.oninput=mark;
  paper.onpaste=e=>{e.preventDefault();command("insertText",e.clipboardData.getData("text/plain"))};
  paper.ondrop=e=>e.preventDefault();
  paper.onclick=e=>{remember();if(e.target.closest("td,th")){cell=e.target.closest("td,th");if(e.shiftKey&&anchor)tableAction("merge")}else clearMark()};
  paper.onkeydown=e=>{if(e.key==="Tab"&&cell){e.preventDefault();let cells=[...cell.closest("table").querySelectorAll("td,th")],next=cells[cells.indexOf(cell)+(e.shiftKey?-1:1)];if(next)place(next);else if(!e.shiftKey)tableAction("row")}};
  template.onchange=()=>{
+  if(saving){template.value=storedTemplate;return showHint("Please wait for the save to finish.")}
   if((dirty||editing)&&!confirm("Start a new draft from this template? Unsaved edits will be lost.")){template.value=storedTemplate;return}
   storedTemplate=template.value;editing=null;caption.value=storedTemplate+" – "+(x.Title||"Draft");undo=[];redo=[];fill(storedTemplate==="Blank letter"?"":makeText());dirty=false;measure()
  };
