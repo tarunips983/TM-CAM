@@ -34,18 +34,23 @@ function legacy(data){
  rows.push({_id:"register-"+i+"-"+r.id,type,Title:r.workName||r.description||r.title,Ref:r.estimateNo||"",Date:date,FY:date?fy(date):"",Division:r.divisionLabel||r.division||"","Sub-division":r.subDivision||"",Section:r.owner_section,"PR number":r.prNo||r.pr_no,"PO number":r.poNo,Vendor:r.firmName||r.contractor,Amount:r.amount||r.estimateAmount||r.grossAmount,Status:r.completed?"Completed":r.status||r.prStatus||"Pending",Stage:r.prStatus,"Due date":r.due_date,Remarks:r.notes||r.remarks,"Budget head":r.budgetHead,"Pending with":r.pendingWith,_source:"Classic"});
  }
  for(let [sheet,items] of data[3])for(let r of items){let v=r.fields||{},year=sheet.name.match(/20\d\d/);rows.push({_id:"amc-"+sheet.name+"-"+r.target_kind+"-"+r.target_id,type:"AMC",Title:v.description||v.work_name,FY:year?fy(year[0]+"-04-01"):"",Division:v.division||v.division_label,"PR number":v.prNo||v.pr_no,"PO number":v.poNo||v.po_no,Vendor:v.contractor||v.firm_name,Amount:v.estimateAmount||v.grossAmount,Status:v.status||"Pending",_source:"Classic"})}
- for(let t of ["PR","PO"]){let k=refKey(t),seen=new Set(rows.filter(x=>x.type===t).map(x=>x[k]));for(let r of rows.slice().filter(x=>["Indents","Estimates"].includes(x.type)&&x[k])){if(seen.has(norm(r[k])))continue;seen.add(norm(r[k]));rows.push({...r,type,Ref:r[k],_id:recordId(t,r[k]),Amount:t==="PO"?"":r.Amount,Status:t==="PO"?"Pending":r.Stage||r.Status})}}
+
  return rows
 }
 async function refresh(){
  try{
  const s=await smart();admin=s.admin;person=s.name;let rows=s.rows.map(unpack),ids=new Set(rows.map(x=>x._id));
- if(admin){try{let read=p=>tmRequest(p).then(r=>r.json());let data=await Promise.all(["/records","/estimates","/work-actions","/excel-register"].map(read));data[3]=await Promise.all(data[3].filter(x=>/amc/i.test(x.name)).map(async x=>[x,await read("/excel-register/"+encodeURIComponent(x.name))]));rows.push(...legacy(data).filter(x=>!ids.has(x._id)))}catch{notify("Classic registers unavailable. Showing Smart Office only.")}}
+ const failed=[];
+ if(admin){const read=async p=>{try{let result=await (await tmRequest(p)).json();if(Array.isArray(result))return result}catch{}failed.push(p);return []};
+ const data=await Promise.all(["/records","/estimates","/work-actions","/excel-register"].map(read));
+ data[3]=await Promise.all(data[3].filter(x=>/amc/i.test(x.name)).map(async x=>[x,await read("/excel-register/"+encodeURIComponent(x.name))]));
+ rows.push(...legacy(data).filter(x=>!ids.has(x._id)))}
+ $("#notice").textContent=failed.length?"Some sources unavailable: "+failed.join(", "):"";
  projectRegisters(rows);all=rows;live=all.filter(x=>!x.bin);render()
  }catch(e){content.replaceChildren(E("p",e.message),btn("Retry",refresh))}
 }
 
-const business=x=>!["Access","Settings"].includes(x.type),find=id=>all.find(x=>x._id===id),matches=(x,q)=>{let text=norm(JSON.stringify(x));return q.split("|").some(group=>norm(group).split(/\s+/).every(w=>text.includes(w)||settings("Abbreviation").some(a=>norm(a.Title)===w&&a.Options&&text.includes(norm(a.Options)))))};
+const business=x=>!["Access","Settings"].includes(x.type),find=id=>all.find(x=>x._id===id),matches=(x,q)=>{if(!q)return true;let text=norm(JSON.stringify(x));return q.split("|").some(group=>norm(group).split(/\s+/).every(w=>text.includes(w)||settings("Abbreviation").some(a=>norm(a.Title)===w&&a.Options&&text.includes(norm(a.Options)))))};
 function go(t,fn=null){view=t;focus=fn;mode="Table";query="";$("#search").value="";$("aside").classList.remove("open");picked.clear();for(let k of ["Status","Equipment","Owner","Vendor","PR number","PO number"])delete f[k];render();scrollTo(0,0)}
 function filtered(){return (view==="Recycle bin"?all.filter(x=>x.bin):live).filter(x=>{
  if(view==="Access"||view==="Settings")return x.type===view&&matches(x,query);
@@ -62,7 +67,7 @@ function render(){
  const filters=$("#filters");filters.replaceChildren();if(!["Settings","Access","History","Templates","Excel import"].includes(view)){
  for(let k of ["Division","Sub-division","FY"]){
  let s=opt([...({"Division":["TM&CAM"],"Sub-division":["Water System","Unassigned","SD-I","SD-II","SD-III","SD-IV"],FY:Array.from({length:6},(_,i)=>fy((+today().slice(0,4)-2+i)+"-04-01"))})[k],...values(k)],f[k],"All "+(k==="FY"?"financial years":k.toLowerCase()+"s"));s.title=k;s.onchange=()=>{f[k]=s.value;render()};filters.append(s)}
- filters.append(btn("Filters +",()=>{let controls={};let g=box("fields");for(let k of ["Section","Unit","Equipment","Owner","PR number","PO number","Vendor","Status","From","To"]){let s=controls[k]=["From","To"].includes(k)?input(f[k],"date"):opt(values(k),f[k],"Any");g.append(label(k,s))}modal("Filter work",g,btn("Apply filters",()=>{for(let k in controls)f[k]=controls[k].value;dialog.close();render()},"primary"))}),btn("Reset all",()=>{f={};go(types.includes(view)?view:"Master work")}),btn("Saved views",saved))
+ filters.append(btn("Filters +",()=>{let controls={};let g=box("fields");for(let k of ["Section","Unit","Equipment","Owner","PR number","PO number","Vendor","Status","From","To"]){let s=controls[k]=["From","To"].includes(k)?input(f[k],"date"):opt(values(k),f[k],"Any");g.append(label(k,s))}modal("Filter work",g,btn("Apply filters",()=>{for(let k in controls)f[k]=controls[k].value;dialog.close();render()},"primary"))}),btn("Reset all",()=>{f={};go(view==="Overview"?"Overview":types.includes(view)?view:"Master work")}),btn("Saved views",saved))
  }
  draw()
 }
@@ -72,7 +77,13 @@ function draw(){
  if(view==="Documents")documentBar(a);
  if(view==="Drawings")drawingBar(a);
  if(view==="Shutdown"||view==="Spares"||view==="Advances"||view==="Budget"||view==="Invoices"||view==="AMC"||view==="Actions")reportBar(a);
- if(view==="Overview")return dashboard(a);
+ if(view==="Overview"){
+ if(admin&&f["Sub-division"]==="Water System"){
+ let p=box("panel",E("b","Division registers"),E("small","All areas · Older entries keep their existing classifications. Select a register to show all areas.")),r=row();
+ for(let t of ["Indents","Estimates","PR","PO","AMC"]){let n=live.filter(x=>x.type===t).length;r.append(btn(t+" · "+n,()=>{f={};go(t)}))}
+ p.append(r);content.append(p)}
+ return dashboard(a)
+ }
  if(view==="Templates")return templates();
  if(view==="Excel import")return excel();
  if(view==="History")return batches();
@@ -321,7 +332,7 @@ function projectRegisters(rows){
  const key=refKey(t),seen=new Set(rows.filter(x=>x.type===t).map(keyOf));
  for(let x of rows.slice()){
  if(x.bin||!["Indents","Estimates","PR","AMC","PO"].includes(x.type)||!x[key]||seen.has(norm(x[key])))continue;
- seen.add(norm(x[key]));rows.push({...child(x,t),_id:recordId(t,x[key]),_source:"Linked",Date:x.Date,Ref:x[key],Status:"Pending",Amount:t==="PR"?x.Amount:""})
+ seen.add(norm(x[key]));rows.push({...child(x,t),_id:recordId(t,x[key]),_source:"Linked",Date:x.Date,Ref:x[key],Amount:t==="PR"?x.Amount:"",Stage:t==="PR"?x.Stage:"",Status:t==="PR"?x.Stage||x.Status||"Pending":"Pending"})
  }}
  for(let x of rows)if(x.type==="Documents")x.Size=sum(x.files||[],"size");
 }
