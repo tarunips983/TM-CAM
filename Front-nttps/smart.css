@@ -133,3 +133,9 @@ dialog td{min-width:126px}dialog .fields label{font-size:12.5px}
 }
 @media print{.scroll{max-height:none}.print-dialog iframe{height:100%;display:block}}
 
+.card-view .sheet,.card-view .space,.card-view .window-rows,.card-view .grid-line{overflow-x:clip;max-width:100%}
+.card-view .data-row{grid-template-columns:55px minmax(0,1fr)}
+.card-view .card-info{min-width:0;overflow:hidden}
+.card-view .viewport{overflow-x:hidden}
+.card-view .pinned .work-title{white-space:normal;display:-webkit-box}
+@media(max-width:760px){.desk-tools::-webkit-scrollbar,.status-tabs::-webkit-scrollbar{height:5px}.desk-tools::-webkit-scrollbar-thumb,.status-tabs::-webkit-scrollbar-thumb{background:#bacbe1;border-radius:5px}}

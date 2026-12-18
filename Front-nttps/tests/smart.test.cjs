@@ -61,7 +61,7 @@ live=all=large; f={};go('Master work')
 assert.equal(deskRows.length,3341)
 assert.equal(printableTable(['Header'],[[1],[2]]).textContent,'2')
 assert.ok(deskCols.includes('PR number'))
-mode='Cards';draw();assert.equal(deskRows.length,3341)
+deskPosition=799;mode='Cards';draw();assert.equal(deskRows.length,3341);assert.equal(visibleRows[0]._id,deskRows[799]._id);mode='Table';draw();assert.equal(visibleRows[0]._id,deskRows[799]._id)
 
 `
 vm.runInNewContext(setup+'\n'+code+'\n'+checks,{require,console,structuredClone,crypto})

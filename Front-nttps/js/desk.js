@@ -1,5 +1,5 @@
 "use strict";
-let deskFilter="",deskTerm="",deskResize=null,deskCleanup=null,reportOpen=false,deskRows=[],deskCols=[],deskPosition=0;
+let deskFilter="",deskTerm="",deskResize=null,deskCleanup=null,reportOpen=false,deskRows=[],deskCols=[],deskPosition=0,deskLeft=0,visibleRows=[];
 const statusGroup=x=>norm(x.Status)==="cancelled"?"Cancelled":done(x)?"Completed":late(x)?"Overdue":"Open";
 function displayValue(x,k){
  if(k==="Title"||k==="Email")return name(x);
@@ -15,13 +15,13 @@ function sortRows(a){
  return a.sort((a,b)=>{const x=key(a),y=key(b);if(x===""||y==="")return (x==="")-(y==="");return dir*(typeof x==="number"&&typeof y==="number"?x-y:cmp.compare(x,y))});
 }
 function resetDesk(){
- deskFilter=deskTerm="";deskPosition=0;
+ deskFilter=deskTerm="";deskPosition=deskLeft=0;
  document.body.classList.remove("expanded","filter-open");
 }
 function cleanDesk(){
  deskResize?.disconnect();deskCleanup?.();deskCleanup=null;
  document.body.classList.remove("register-screen");
- deskRows=[];deskCols=[];
+ deskRows=[];deskCols=[];visibleRows=[];
 }
 function deskKey(){return "tmcam.layout.v3."+encodeURIComponent(person)+"."+(query?"Search":view)}
 function deskPrefs(){try{return JSON.parse(localStorage.getItem(deskKey()))||{}}catch{return {}}}
@@ -133,10 +133,10 @@ function renderWindow(a,cols,update){
  return line
  }
  function paint(){
- const start=Math.max(0,Math.floor(port.scrollTop/height)-7),visible=Math.ceil((port.clientHeight-head)/height);
- let first=Math.floor(port.scrollTop/height);
+ const start=Math.max(0,Math.floor((port.scrollTop+0.8)/height)-7),visible=Math.ceil((port.clientHeight-head)/height);
+ let first=Math.floor((port.scrollTop+0.8)/height);
  position.textContent=(first+1).toLocaleString("en-IN")+"–"+Math.min(a.length,first+Math.max(1,visible)).toLocaleString("en-IN")+" of "+a.length.toLocaleString("en-IN");
- deskPosition=port.scrollTop;
+ deskPosition=first;if(!card)deskLeft=port.scrollLeft;visibleRows=a.slice(first,first+Math.max(1,visible));
  if(start===last)return;last=start;
  slice.style.top=start*height+"px";slice.replaceChildren(...a.slice(start,start+Math.max(18,visible+16)).map((x,i)=>drawRow(x,i+start)))
  }
@@ -147,10 +147,10 @@ function renderWindow(a,cols,update){
  jump.onkeydown=e=>{if(e.key==="Enter")jumpTo()};
  footer.append(position,hbar,box("jump",accessibleButton("First row","⇡",()=>port.scrollTop=0),jump,btn("Go",jumpTo),accessibleButton("Last row","⇣",()=>port.scrollTop=port.scrollHeight)));
  shell.append(port,footer);content.append(shell);
- function sync(){let max=Math.max(0,port.scrollWidth-port.clientWidth);range.max=max;range.value=port.scrollLeft;hbar.hidden=max<2;left.disabled=port.scrollLeft<1;right.disabled=port.scrollLeft>=max-1;shell.classList.toggle("shifted",port.scrollLeft>0);shell.classList.toggle("unpin",port.clientWidth-widths[1]<300)}
+ function sync(){let max=Math.max(0,port.scrollWidth-port.clientWidth);range.max=max;range.value=port.scrollLeft;hbar.hidden=card||max<2;left.disabled=port.scrollLeft<1;right.disabled=port.scrollLeft>=max-1;shell.classList.toggle("shifted",port.scrollLeft>0);shell.classList.toggle("unpin",port.clientWidth-widths[1]<300)}
  range.oninput=()=>port.scrollLeft=+range.value;
  let frame=0;port.onscroll=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;sync();paint()})};
- measure();port.scrollTop=deskPosition;sync();paint();mark();
+ measure();port.scrollTop=deskPosition*height;if(!card)port.scrollLeft=deskLeft;sync();paint();mark();
  deskResize=new ResizeObserver(()=>{last=-1;sync();paint()});deskResize.observe(port);
  deskCleanup=()=>{cancelAnimationFrame(frame);port.onscroll=null};
 }
@@ -187,19 +187,19 @@ function reportPreview(title,renderReport,{landscape=false,letter=false,controls
 }
 function registerReport(){
  if(!deskRows.length)return notify("No visible records to print.");
- const selected=deskRows.filter(x=>picked.has(x._id)),scope=opt(["All filtered",...(selected.length?["Selected only"]:[])],selected.length?"Selected only":"All filtered","Rows");
+ const selected=deskRows.filter(x=>picked.has(x._id)),scope=opt(["All filtered",...(visibleRows.length?["On screen"]:[]),...(selected.length?["Selected only"]:[])],selected.length?"Selected only":"All filtered","Rows");
  const layout=opt(["Summary","Visible columns"],"Summary","Layout");
  scope.setAttribute("aria-label","Print rows");layout.setAttribute("aria-label","Print columns");
  const scopeText=Object.entries(f).filter(([,v])=>v).map(([k,v])=>k+"  "+v).concat([deskFilter,query,deskTerm].filter(Boolean)).join("   ·   ");
  reportPreview(query?"Search results":view,(page,wide)=>{
- let a=scope.value==="Selected only"?selected:deskRows;
+ let a=scope.value==="Selected only"?selected:scope.value==="On screen"?visibleRows:deskRows;
  const first=deskCols[0],others=layout.value==="Summary"?deskCols.slice(1,wide?7:5):deskCols.slice(1);
  const size=wide?6:4,count=Math.max(1,Math.ceil(others.length/size));
  for(let i=0;i<count;i++){
  const fields=[first,...others.slice(i*size,(i+1)*size)];
  const el=page();el.append(E("p",a.length+" records  ·  "+(scopeText||"All areas")+(count>1?"  ·  Column set "+(i+1)+" of "+count:"")),printableTable(["#",...fields.map(headingFor)],a.map((x,j)=>[j+1,...fields.map(k=>displayValue(x,k))])))
  }
- return a.length.toLocaleString("en-IN")+" rows · "+(others.length+1)+" fields · "+count+" column set(s). "+(layout.value==="Summary"?"Summary uses the first columns. Choose Visible columns to include the rest.":"Wide tables repeat the description on each set.")
+ return a.length.toLocaleString("en-IN")+(a.length===1?" row · ":" rows · ")+(others.length+1)+" fields · "+count+" column set(s). "+(layout.value==="Summary"?"Summary uses the first columns. Choose Visible columns to include the rest.":"Wide tables repeat the description on each set.")
  },{landscape:true,controls:[scope,layout]})
 }
 function recordReport(x,links){
@@ -230,12 +230,12 @@ function deskStart(){
  toggle.title="Toggle navigation";toggle.setAttribute("aria-label","Toggle navigation");
  toggle.onclick=()=>{if(matchMedia("(max-width:960px)").matches)side.classList.toggle("open");else document.body.classList.toggle("folded")};
  document.addEventListener("keydown",ev=>{
- if(reportOpen)return;
+ if(reportOpen){if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="p"){ev.preventDefault();document.querySelector(".print-actions .primary")?.click()}return}
  if(ev.key==="Escape"&&!dialog.open){side.classList.remove("open");document.body.classList.remove("expanded","filter-open")}
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="k"&&!dialog.open){ev.preventDefault();$("#search").focus();$("#search").select()}
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="p"){
  const draft=document.querySelector("dialog[open] .draft")||(!dialog.open&&document.querySelector("#content .draft"));
- const active=dialog.open&&article.querySelector("[data-print]");
+ const active=dialog.open&&(article.querySelector("[data-print]")||Array.from(article.querySelectorAll("button")).find(b=>b.textContent==="Print comparison"));
  if(draft){ev.preventDefault();letterReport(draft.value)}
  else if(active){ev.preventDefault();active.click()}
  else if(!dialog.open&&deskRows.length){ev.preventDefault();registerReport()}
