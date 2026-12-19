@@ -120,7 +120,7 @@ function applyCell(sheet,addr,value){
  for(let k of ["w","f","h","r","v"])delete cell[k];
  if(value.startsWith("=")&&value.length>1){cell.t="n";cell.f=value.slice(1)}
  else if(value==="")cell.t="z";
- else if(/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)&&value.replace(/\D/g,"").length<=15&&old.t!=="s"){cell.t="n";cell.v=Number(value)}
+ else if(/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)&&value.replace(/\D/g,"").length<=15&&old.z!=="@"){cell.t="n";cell.v=Number(value)}
  else{cell.t="s";cell.v=value.startsWith("'")?value.slice(1):value}
  sheet[addr]=cell;
  const u=XLSX.utils,point=u.decode_cell(addr),area=u.decode_range(sheet["!ref"]||addr);
@@ -146,7 +146,7 @@ async function excelView({pop,stage,bar,note,state,editable,file,x,close,saved,e
   try{
    note.textContent="Saving new version…";
    book.Workbook??={};book.Workbook.CalcPr={calcMode:"auto",fullCalcOnLoad:true};
-   const bytes=XLSX.write(book,{bookType:"xlsx",type:"array",cellStyles:true,compression:true});
+   const bytes=XLSX.write(book,{bookType:"xlsx",type:"array",compression:true});
    const updated=await versionWriter(file,file.name.replace(/\.(xls|csv)$/i,".xlsx"))(x,new Blob([bytes]));
    state.dirty=false;saved(updated);closeAfterSave=true
   }catch(e){note.textContent=e.message}
