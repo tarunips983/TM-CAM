@@ -54,9 +54,7 @@ try{
  await p.locator(".formula-line input").last().fill("00127");
  await p.locator(".file-viewer[open]").getByText("Save version",{exact:true}).click();
  await p.waitForFunction(()=>window.version?.body.files[1].archived);
- const sample=await browser.newPage();await sample.setContent("<h1>PDF preview</h1>");
- const pdf=await sample.pdf();await sample.close();
- await p.evaluate(data=>window.example=new Uint8Array(data),Array.from(pdf));
+ await p.evaluate(data=>{window.example=Uint8Array.from(atob(data),c=>c.charCodeAt(0))},"JVBERi0xLjcKJcK1wrYKCjEgMCBvYmoKPDwvVHlwZS9DYXRhbG9nL1BhZ2VzIDIgMCBSPj4KZW5kb2JqCgoyIDAgb2JqCjw8L1R5cGUvUGFnZXMvQ291bnQgMS9LaWRzWzQgMCBSXT4+CmVuZG9iagoKMyAwIG9iago8PD4+CmVuZG9iagoKNCAwIG9iago8PC9UeXBlL1BhZ2UvTWVkaWFCb3hbMCAwIDU5NSA4NDJdL1JvdGF0ZSAwL1Jlc291cmNlcyAzIDAgUi9QYXJlbnQgMiAwIFIvQ29udGVudHNbNSAwIFJdPj4KZW5kb2JqCgo1IDAgb2JqCjw8L0xlbmd0aCAzOT4+CnN0cmVhbQoKcQoxMDAgNjkyIDUwIDUwIHJlCmgKMCBHIDAgMSAwIHJnIEIKUQoKZW5kc3RyZWFtCmVuZG9iagoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE2IDAwMDAwIG4gCjAwMDAwMDAwNjIgMDAwMDAgbiAKMDAwMDAwMDExNCAwMDAwMCBuIAowMDAwMDAwMTM1IDAwMDAwIG4gCjAwMDAwMDAyNDIgMDAwMDAgbiAKCnRyYWlsZXIKPDwvU2l6ZSA2L1Jvb3QgMSAwIFIvSURbPEMzOEVDMkEwNkE3MTMwQzM5MkMzODlDMjhFMUFDMjk0PjxFMzYxMjhGNUIyOTk4OTVEOUE1REJBQjRDMzA5RUJGRT5dPj4Kc3RhcnR4cmVmCjMzMAolJUVPRgo=");
  await p.setViewportSize({width:390,height:820});
  await p.evaluate(async()=>{
   const cell=XLSX.read(await output.arrayBuffer(),{type:"array"}).Sheets.Sheet1.A1; if(cell.v!==27)throw Error("Cell save failed "+JSON.stringify(cell)+" "+output.name);
