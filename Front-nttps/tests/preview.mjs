@@ -31,6 +31,7 @@ try{
   if(!document.querySelector(".file-stage iframe")?.contentDocument?.body.innerText.includes("Testing"))throw Error(document.querySelector(".file-viewer>small").textContent);
   window.confirm=()=>true;
   window.tmRequest=async (path,opts)=>{
+   if(path.startsWith("/smart/attachment/"))return new Response(window.example);
    if(path==="/smart/attachment"){window.output=opts.body.get("file");return Response.json({key:"updated",size:output.size})}
    if(opts?.method==="POST"){window.version=JSON.parse(opts.body)[0];return Response.json({})}
    return Response.json(path==="/smart"?{admin:true,rows:[],name:"Test"}:[])
@@ -47,6 +48,7 @@ try{
   const b=XLSX.utils.book_new();XLSX.utils.book_append_sheet(b,XLSX.utils.aoa_to_sheet([[1,2]]),"Sheet1");
   window.example=XLSX.write(b,{type:"array",bookType:"xlsx"});
   await startFile("xlsx")
+  if(document.querySelector(".chosen-cell")?.textContent!=="1")throw Error("Workbook input failed")
  });
  await p.getByText("Edit workbook",{exact:true}).click();
  await p.locator(".formula-line input").last().fill("27");
@@ -59,7 +61,7 @@ try{
  await p.evaluate(async()=>{
   const cell=XLSX.read(await output.arrayBuffer(),{type:"array"}).Sheets.Sheet1.A1; if(cell.v!==27)throw Error("Cell save failed "+JSON.stringify(cell)+" "+output.name);
   const ref=XLSX.read(await output.arrayBuffer(),{type:"array"}).Sheets.Sheet1.A2;
-  if(ref.v!=="00127")throw Error("Leading zeros lost");
+  if(XLSX.read(await output.arrayBuffer(),{type:"array"}).Sheets.Sheet1.B1.v!==2)throw Error("Second cell changed");if(ref.v!=="00127")throw Error("Leading zeros lost");
   await startFile("pdf");
   if(!document.querySelector(".file-viewer[open] canvas"))throw Error(document.querySelector(".file-viewer[open]>small").textContent)
  });
