@@ -37,7 +37,7 @@ const assets=[
  ["DM Plant",/\b(?:dm plant|deminerali[sz]ation plant)\b/i],
  ["Steam turbines",/\b(?:(?:main|steam) )?turbines?\b/i],
  ["Condenser",/\bcondensers?\b/i],["HPSU-HPU",/\b(?:hpsu|hpu)\b/i],
- ["Pumps",/\bpumps?\b/i],["Valves",/\bvalves?\b/i],["Bearings",/\bbearings?\b/i],
+ ["Pumps",/\bpumps?\b/i],["Valves",/\bvalves?\b/i],["Bearings",/\b(?:bearings?|baerings?)\b/i],["Filters",/\b(?:epe filters?|filter elements?)\b/i],
  ["Gaskets",/\bgaskets?\b/i],["Pipelines",/\bpipelines?\b/i],["Mechanical seals",/\bmechanical seals?\b/i]
 ];
 const clean=v=>String(v||"").normalize("NFKC").replace(/[._/\\:–—()-]+/g," ").replace(/\s+/g," ").trim();
@@ -53,7 +53,7 @@ export function classify(name,folder,text=""){
  const exact=[
   [/\b(?:bom|bill of materials?)\b/i,"Drawings/Bill of materials"],
   [/\b(?:rain\s*coats?|rain\s*suits?|safety shoes?|safety helmets?|ppe|uniforms?|thermal suits?)\b/i,"Safety & workwear"],
-  [/\b(?:engs?|engineers?|staff|employee) (?:list|details)|\bwork allocation\b/i,"Staff administration"],
+  [/\b(?:engs?|engineers?|aees?|dees?|staff|employee) (?:list|details)|\bwork allocation\b/i,"Staff administration"],
   [/\btemp(?:orary)? adv(?:ance)?s?\b/i,"Temporary Advances"],
   [/\b(?:compar[ai]tive statement|quotation comparison)\b/i,"Tenders"],
   [/\b(?:propreitory|proprietary|proprietory) (?:forms?|certificate)\b/i,"Procurement forms"],
@@ -63,6 +63,9 @@ export function classify(name,folder,text=""){
   [/\b(?:work allocation|joining report|relieving report)\b/i,"Staff administration"],
   [/\b(?:quo|quotations?|rfq)\b/i,"Tenders"],
   [/\b(?:spares?|inventory)\b/i,"Spares"],
+  [/\b(?:performance awards?|appreciation certificates?)\b/i,"Awards"],
+  [/\b(?:attendance|duty roster|shift roster|staff roster)\b/i,"Staff administration"],
+  [/\b(?:training|workshops?)\b/i,"Training"],
   [/\b(?:audit|audit objection)\b/i,"Audit"],
   [/\b(?:daily progress|monthly progress)\b/i,"Progress reports"]
  ].find(([pattern])=>pattern.test(stem))?.[1];
@@ -101,6 +104,8 @@ export function classify(name,folder,text=""){
   if(second&&best[1].score===second[1].score)reason="Mixed signals · "+best[0]+" / "+second[0];
   else{category=best[0];reason=category+" · "+best[1].why.join(", ")}
  }
+ if(!sensitive&&/^45\d{8}$/.test(stem)&&evidence.has("PO")){category="PO";reason="Purchase order number and document text"}
+ if(!sensitive&&/^(?:bearings?|baerings?)$/i.test(stem)){category="Spares";reason="Bearing inventory"}
  if(category==="PR"&&!pr&&/^\d{6,14}$/.test(stem))pr=stem;
  if(category==="PO"&&!po&&/^\d{6,14}$/.test(stem))po=stem;
  if(exact&&!restricted){category=exact;reason="Specific document title · "+category}

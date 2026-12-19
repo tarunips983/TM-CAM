@@ -1,6 +1,11 @@
 import {classify} from "./filing.mjs";
 import assert from "node:assert/strict";
 const tests=[
+ ["4500000001.pdf","","PR and PO","PO"],
+ ["baerings.xlsx","","","Spares"],
+ ["Appendix - EPE filters.xls","","","Equipment/Filters"],
+ ["batch AEEs list.xlsx","","","Staff administration"],
+ ["Performance award.doc","","","Awards"],
  ["Rain coat and Rain suit.docx","Eng Staff","","Safety & workwear"],
  ["salary estimate.docx","Staff","","Others"],
  ["01-PP-0-BOM(OLD PP).pdf","PO","","Drawings/Bill of materials"],

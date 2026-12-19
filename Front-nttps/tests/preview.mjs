@@ -51,13 +51,17 @@ try{
  await p.getByText("Edit workbook",{exact:true}).click();
  await p.locator(".formula-line input").last().fill("27");
  await p.locator(".formula-line input").last().press("Enter");
+ await p.locator(".formula-line input").last().fill("00127");
  await p.locator(".file-viewer[open]").getByText("Save version",{exact:true}).click();
  await p.waitForFunction(()=>window.version?.body.files[1].archived);
+ const sample=await browser.newPage();await sample.setContent("<h1>PDF preview</h1>");
+ const pdf=await sample.pdf();await sample.close();
+ await p.evaluate(data=>window.example=new Uint8Array(data),Array.from(pdf));
  await p.setViewportSize({width:390,height:820});
  await p.evaluate(async()=>{
-  console.log((await (await JSZip.loadAsync(output)).file("xl/worksheets/sheet1.xml").async("string")).match(/<row.*<\/row>/)?.[0]);
   const cell=XLSX.read(await output.arrayBuffer(),{type:"array"}).Sheets.Sheet1.A1; if(cell.v!==27)throw Error("Cell save failed "+JSON.stringify(cell)+" "+output.name);
-  window.example="%PDF-1.4\n1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj\n2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj\n3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100]>> endobj\ntrailer <</Root 1 0 R /Size 4>>\n%%EOF";
+  const ref=XLSX.read(await output.arrayBuffer(),{type:"array"}).Sheets.Sheet1.A2;
+  if(ref.v!=="00127")throw Error("Leading zeros lost");
   await startFile("pdf");
   if(!document.querySelector(".file-viewer[open] canvas"))throw Error(document.querySelector(".file-viewer[open]>small").textContent)
  });
