@@ -50,11 +50,12 @@ try{
  });
  await p.getByText("Edit workbook",{exact:true}).click();
  await p.locator(".formula-line input").last().fill("27");
+ console.log(await p.evaluate(()=>[document.querySelector(".formula-line input:last-child").value,document.querySelector(".chosen-cell").dataset.cell]));
  await p.locator(".file-viewer[open]").getByText("Save version",{exact:true}).click();
  await p.waitForFunction(()=>window.version?.body.files[1].archived);
  await p.setViewportSize({width:390,height:820});
  await p.evaluate(async()=>{
-  if(XLSX.read(await output.arrayBuffer()).Sheets.Sheet1.A1.v!==27)throw Error("Cell save failed");
+  const cell=XLSX.read(await output.arrayBuffer(),{type:"array"}).Sheets.Sheet1.A1; if(cell.v!==27)throw Error("Cell save failed "+JSON.stringify(cell)+" "+output.name);
   window.example="%PDF-1.4\n1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj\n2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj\n3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100]>> endobj\ntrailer <</Root 1 0 R /Size 4>>\n%%EOF";
   await startFile("pdf");
   if(!document.querySelector(".file-viewer[open] canvas"))throw Error(document.querySelector(".file-viewer[open]>small").textContent)
