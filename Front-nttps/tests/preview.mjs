@@ -1,5 +1,7 @@
 // Browser integration with synthetic files and a fully mocked API.
-import chromium from "@sparticuz/chromium";
+// Use the bundled Amazon Linux libraries on minimal build images.
+process.env.AWS_EXECUTION_ENV="AWS_Lambda_nodejs20.x";
+const {default:chromium}=await import("@sparticuz/chromium");
 import {chromium as engine} from "playwright-core";
 import {readFile} from "node:fs/promises";
 const browser=await engine.launch({args:chromium.args,executablePath:await chromium.executablePath(),headless:true});
