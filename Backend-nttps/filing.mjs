@@ -49,6 +49,22 @@ export function classify(name,folder,text=""){
  const stem=clean(name.replace(/\.[^.]+$/,"")),parents=folder.split("/").reverse().map(clean),body=clean(text.slice(0,60000)),lead=body.slice(0,450);
  const parts=[stem,...parents,body],full=parts.join(" ");
  const sensitive=/\b(?:e sr|esr|service books?|pay slips?|salary|staff|employees?|aadhaar|aadhar|pan card|cl s|leave|el applications?|joining|relieving|medical|personnel|personal|bank account|passwords?)\b/i.test([stem,...parents,lead].join(" "));
+ // A named procurement file in a staff folder is still an office document.
+ const exact=[
+  [/\b(?:bom|bill of materials?)\b/i,"Drawings/Bill of materials"],
+  [/\b(?:rain\s*coats?|rain\s*suits?|safety shoes?|safety helmets?|ppe|uniforms?|thermal suits?)\b/i,"Safety & workwear"],
+  [/\b(?:engs?|engineers?|staff|employee) (?:list|details)|\bwork allocation\b/i,"Staff administration"],
+  [/\btemp(?:orary)? adv(?:ance)?s?\b/i,"Temporary Advances"],
+  [/\b(?:compar[ai]tive statement|quotation comparison)\b/i,"Tenders"],
+  [/\b(?:propreitory|proprietary|proprietory) (?:forms?|certificate)\b/i,"Procurement forms"],
+  [/\b(?:estimate|estimates|scope of work)\b/i,"Estimates"],
+  [/\b(?:gate passes?|gate pass)\b/i,"Gate passes"],
+  [/\b(?:test certificate|service certificate|completion certificate)s?\b/i,"Certificates"],
+  [/\b(?:work allocation|joining report|relieving report)\b/i,"Staff administration"],
+  [/\b(?:audit|audit objection)\b/i,"Audit"],
+  [/\b(?:daily progress|monthly progress)\b/i,"Progress reports"]
+ ].find(([pattern])=>pattern.test(stem))?.[1];
+ const restricted=/\b(?:e sr|esr|service books?|pay slips?|salary|aadhaar|aadhar|pan card|medical|bank account|passwords?)\b/i.test([stem,...parents,lead].join(" "));
  const evidence=new Map();
  function offer(k,n,why){const prior=evidence.get(k)||{score:0,why:[]};prior.score+=n;prior.why.push(why);evidence.set(k,prior)}
  const drawing=/\.(?:dwg|dxf)$/i.test(name);
@@ -85,6 +101,8 @@ export function classify(name,folder,text=""){
  }
  if(category==="PR"&&!pr&&/^\d{6,14}$/.test(stem))pr=stem;
  if(category==="PO"&&!po&&/^\d{6,14}$/.test(stem))po=stem;
+ if(exact&&!restricted){category=exact;reason="Specific document title · "+category}
+ if(!restricted&&(/^(?:dwg|dxf)$/i.test(name.split(".").pop())||/\b(?:drawings?|drgs?|dwgs?)\b/i.test(stem))){category="Drawings";reason="Engineering drawing title or format"}
  const eq=sensitive?"":equipment;
  const folderName=category+((category==="Equipment"||category==="Drawings")&&eq?"/"+eq:"");
  return {Folder:folderName,Equipment:eq,"PR number":sensitive?"":pr,"PO number":sensitive?"":po,Tags:[category,eq].filter(Boolean).join(", "),"Filed by":reason}
