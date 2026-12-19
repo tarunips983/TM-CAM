@@ -2,11 +2,11 @@
 const fs=require('node:fs')
 const path=require('node:path')
 const vm=require('node:vm')
-const code=fs.readFileSync(path.join(__dirname,'../js/desk.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/smart.js'),'utf8').split('deskStart();')[0]
+const code=fs.readFileSync(path.join(__dirname,'../js/files.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/desk.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/smart.js'),'utf8').split('deskStart();')[0]
 const setup=`
 const assert=require('node:assert/strict')
 class Element{
- constructor(s){this.tag=s;this.style={setProperty(){}};this.scrollTop=0;this.clientWidth=980;this.clientHeight=512;this.scrollWidth=2170;this.children=[];this.classList={remove(){},add(){},contains(){return false},toggle(){}};this.files=[]}
+ constructor(s){this.tag=s;this.style={setProperty(){}};this.scrollTop=0;this.clientWidth=980;this.clientHeight=512;this.scrollWidth=2170;this.children=[];this.isConnected=true;this.classList={remove(){},add(){},contains(){return false},toggle(){}};this.files=[]}
  append(...x){this.children.push(...x)}
  replaceChildren(...x){this.children=x}
  add(x){this.append(x)}
@@ -54,6 +54,14 @@ assert.equal(fy('2026-03-31'),'2025-26')
 assert.equal(fy('2026-04-01'),'2026-27')
 live=[{type:'Indents',Title:'DM plant repairs'}]
 assert.equal(waterCandidates().length,1)
+live=all=["Others","Temporary Advances","Drawings/DM Plant","Equipment/Pumps"].map((Folder,i)=>({type:"Documents",Folder,Title:"Example "+i,_id:"document"+i,Category:"File"}))
+go("Others");assert.equal(deskRows.length,1);assert.equal(deskRows[0].Folder,"Others")
+openFiles("Drawings");assert.equal(deskRows.length,1);assert.equal(deskRows[0].Folder,"Drawings/DM Plant")
+openFiles("Temporary Advances");assert.equal(deskRows.length,1)
+stageFile({name:"pump.pdf",webkitRelativePath:"Work/DM Plant/pump.pdf",size:2048})
+stageFile({name:"sample.exe",size:111})
+assert.equal(queue[0].folder,"Work/DM Plant");assert.equal(queue[1].state,"Skipped");queue=[]
+
 assert.equal(statusGroup({Status:'Pending','Due date':'2000-01-01'}),'Overdue')
 assert.equal(displayValue({Amount:0},'Amount'),'₹0')
 assert.equal(displayValue({'Expiry date':'2027-01-10'},'Due date'),'2027-01-10')

@@ -181,3 +181,17 @@ dialog.writer[open]{width:98vw;height:97dvh;max-width:98vw;max-height:97dvh;back
 .writer-foot{gap:4px;flex-wrap:wrap;font-size:11px;padding:5px 8px}.writer-foot span:nth-child(3):not(:empty){order:6;width:100%}.writer-foot span:nth-child(2){display:none}.writer-foot span:first-child{margin-right:auto}
 .paper-space{padding:10px 5px 24px}.writer-tools label{font-size:10px}
 }
+
+.file-split{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:16px;margin:16px 0}
+.drop-files{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:22px;min-height:244px;border:2px dashed #91b5df;border-radius:15px;background:linear-gradient(125deg,#f9fcff,#edf5ff);text-align:center}
+.drop-files p,.route-note p{color:#486586;margin:0;max-width:520px}.drop-files .row,.route-note .row{justify-content:center;margin:15px 0}.drop-files h2{margin:10px 0 3px}
+.drop-files.dragging{background:#dff4ef;border-color:#14826f}
+.upload-symbol{display:grid;place-items:center;border-radius:14px;color:#fff;background:#1b5fb6;font-size:30px;width:47px;height:47px}
+.route-note{padding:22px}.route-note h2{margin-top:5px}.route-note small{margin-top:9px}.route-note .row{justify-content:flex-start;margin-bottom:0}
+.file-work>.row:first-child{margin-top:0;justify-content:space-between}.file-work progress{height:9px;display:block;margin-bottom:9px}
+.file-overview{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}.file-item{border-top:1px solid #e5ebf3;padding:10px 4px;display:grid;grid-template-columns:minmax(120px,1.3fr) 85px minmax(160px,1fr) 112px 70px;align-items:center;gap:10px;overflow-wrap:anywhere}
+.file-item .tag{justify-self:start}.file-list{max-height:52vh;overflow:auto;scrollbar-color:#7690ad #edf3f8}
+.file-tabs{max-width:100%;flex-wrap:wrap}.file-tabs select{max-width:180px;font-size:12px}.file-tabs button{padding:5px 7px;font-size:12px}
+.file-work>small{font-size:13px}nav button:nth-child(3)::before{content:"↑";border:0;background:none;font-size:19px;line-height:13px}
+@media(max-width:860px){.file-split{grid-template-columns:1fr}.drop-files,.route-note,.file-work{padding:13px}.file-item{grid-template-columns:minmax(0,1fr) 90px}.file-tabs{flex-wrap:nowrap}.file-tabs button{flex-shrink:0}.file-tabs select{min-width:128px}.drop-files .row{gap:5px}.drop-files button{padding:8px}}
+

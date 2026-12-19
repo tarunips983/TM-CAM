@@ -3,6 +3,7 @@ let deskFilter="",deskTerm="",deskResize=null,deskCleanup=null,reportOpen=false,
 const statusGroup=x=>norm(x.Status)==="cancelled"?"Cancelled":done(x)?"Completed":late(x)?"Overdue":"Open";
 function displayValue(x,k){
  if(k==="Title"||k==="Email")return name(x);
+ if(k==="Size"&&x.type==="Documents")return fileSize(x.Size||0);
  if(k==="Due date")return due(x)||"";
  if(k==="Status")return x.Status||"Pending";
  if(k==="Amount"&&x.Amount!==""&&x.Amount!=null)return money(x.Amount);
@@ -32,7 +33,7 @@ function setLayout(delta){
 function standardCols(){
  if(view==="Access")return ["Email","Division","Status"];
  if(view==="Settings")return ["Title","Category","Parent","Options"];
- if(view==="Documents")return ["Title","Folder","Tags","Document type","Size","_at","Equipment","FY","PR number","PO number"];
+ if(filesOnly())return ["Title","Folder","Equipment","Document type","Size","Read method","Filed by","Source folder","PR number","PO number","_at","FY"];
  const specific={AMC:["Expiry date","Vendor","FY"],Invoices:["Vendor","PO number","Payment date"],Equipment:["Tag number","System","Location"],Spares:["SAP material code","Available balance","Reorder level"],Workflow:["Stage","Pending with","Pending since"],Drawings:["Drawing number","Revision number","Approval status"],Failures:["Equipment","Severity","Downtime"],Advances:["Advance holder","Outstanding"],Estimates:["Ref"],Shutdown:["Progress %","Planned start"],"SAP notes":["Transaction code","Last verified date"],Actions:["Owner","Due date"]};
  return uniq(["Title","Status",...(specific[view]||[]),"PR number","PO number","Amount","Date","Due date","Owner","Section","Equipment","FY","Division","Sub-division","Vendor","Remarks"]);
 }
@@ -64,9 +65,10 @@ function prepareGrid(a,tools){
  let clear=btn("Clear selection",()=>{picked.clear();draw()}),compareBtn=btn("Compare",()=>compare(selection())),exportBtn=btn("CSV",()=>csv(selection().length?selection():deskRows)),printBtn=btn("Print / PDF",()=>registerReport(),"ink");
  const update=()=>{const n=picked.size;compareBtn.disabled=n<2;compareBtn.textContent=n?"Compare ("+n+")":"Compare";clear.hidden=!n;exportBtn.textContent=n?"CSV ("+n+")":"Export CSV";printBtn.disabled=exportBtn.disabled=!deskRows.length};
  tools.className="desk-tools";tools.append(selectView,btn("Columns",()=>chooseColumns(a)),btn(pref.compact?"Comfortable":"Compact",()=>setLayout({compact:!pref.compact})),clear,compareBtn,exportBtn,printBtn,accessibleButton("Toggle focus mode",document.body.classList.contains("expanded")?"Restore":"⛶ Focus",()=>{document.body.classList.toggle("expanded");draw()}));
+ if(filesOnly()&&admin)tools.append(btn("Move",()=>moveDocuments(selection())),btn("New folder",()=>edit({type:"Documents",Category:"Folder",Folder:chosenFolder})));
  let top=box("desk-top"),tabs=box("status-tabs"),term=input(deskTerm,"search");term.placeholder="Find in this register";term.setAttribute("aria-label","Find in this register");
  let local=deskTerm?a.filter(x=>matches(x,deskTerm)):a;
- for(let tag of ["","Open","Overdue","Completed","Cancelled"]){
+ if(filesOnly()){tabs.className="status-tabs file-tabs";fileTabs(tabs)}else for(let tag of ["","Open","Overdue","Completed","Cancelled"]){
  let n=tag?local.filter(x=>statusGroup(x)===tag).length:local.length;
  if(!n&&tag==="Cancelled"&&deskFilter!==tag)continue;
  let b=btn(tag||"All",()=>{deskFilter=tag;deskPosition=0;draw()},tag===deskFilter?"chosen":"");b.append(E("span",n.toLocaleString("en-IN")));tabs.append(b)
@@ -86,6 +88,7 @@ function prepareGrid(a,tools){
  }
  content.append(top,tools);
  if(!deskRows.length){
+ if(filesOnly()){fileEmpty();return false}
  content.append(box("panel empty",E("h2","No matching records"),E("p","Try another status, search term or working area."),btn("Clear filters and search",()=>{f={};go(types.includes(view)?view:"Master work")})));return false
  }
  if(mode==="Cards"||mode==="Table"){renderWindow(deskRows,deskCols,update);return false}

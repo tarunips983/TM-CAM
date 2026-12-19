@@ -1,7 +1,7 @@
 import {parentPort,workerData} from "node:worker_threads";
-import yauzl from "yauzl";
 const limit=60000;
-function office(buffer){
+async function office(buffer){
+ const {default:yauzl}=await import("yauzl");
  return new Promise((resolve,reject)=>{
   yauzl.fromBuffer(buffer,{lazyEntries:true,validateEntrySizes:true},(err,zip)=>{
    if(err)return reject(err);
