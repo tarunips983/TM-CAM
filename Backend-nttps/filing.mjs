@@ -1,0 +1,92 @@
+// Deterministic routing from local text and folder context. No financial entries are generated.
+const rules=[
+ ["Temporary Advances",/\b(?:temp(?:orary)?\s*adv(?:ance)?s?|imprest|recoupment of imprest|t a adjustment)\b/i],
+ ["Drawings",/\b(?:drawings?|drgs?|dwgs?|engineering plans?|p\s*(?:and|&)\s*id|general arrangement|schematic|assembly diagram)\b/i],
+ ["Invoices",/\b(?:invoices?|bills?|billings?|mir7|freight payment|payment advice|tax invoice|mrc bill)\b/i],
+ ["AMC",/\b(?:amcs?|annual maintenance contracts?)\b/i],
+ ["Rate contracts",/\b(?:rate contracts?|release orders?)\b/i],
+ ["PR",/\b(?:purchase requisitions?|pr(?:s|[0-9]{6,})?|p r|zmmprp)\b/i],
+ ["PO",/\b(?:purchase orders?|po(?:s|[0-9]{6,})?|p o)\b/i],
+ ["WO",/\b(?:work orders?|wo(?:s|[0-9]{6,})?)\b/i],
+ ["Indents",/\b(?:indents?|material (?:justifications?|requisitions?))\b/i],
+ ["Estimates",/\b(?:estimates?|cost data|costdata|technical sanction)\b/i],
+ ["Tenders",/\b(?:tenders?|quotations?|comparative statement|rfq)\b/i],
+ ["Shutdown",/\b(?:shutdowns?|overhaul(?:ing)?|outage)\b/i],
+ ["Maintenance",/\b(?:failures?|maintenance|breakdowns?|complaints?|repair works?)\b/i],
+ ["Emergency notes",/\b(?:emergency (?:notes?|procurement|works?))\b/i],
+ ["Spares",/\b(?:spares?|inventory|stock balances?|material codes?|stock report)\b/i],
+ ["Budget",/\b(?:budgets?|budgetary allocation|bu?gt)\b/i],
+ ["Correspondence",/\b(?:letters?|correspondence|circulars?|memorandum|covering letter|reminder)\b/i],
+ ["Meetings",/\b(?:minutes of (?:the )?meeting|mom|action taken report)\b/i],
+ ["Certificates",/\b(?:certificates?|service entry sheets?|ses)\b/i],
+ ["Equipment",/\b(?:equipment|machinery|gearbox|gratings?|deaerator|vacuum system)\b/i]
+];
+const assets=[
+ ["UF membranes",/\b(?:uf|ultra\s?filtration)\s*(?:membranes?|system|plant)\b/i],
+ ["RO membranes",/\b(?:ro|reverse osmosis)\s*(?:membranes?|system|plant)\b/i],
+ ["Acid unloading tanks",/\b(?:acid unloading|hcl storage|bulk acid tank|rubber lining)\b/i],
+ ["HCl fume absorbers",/\b(?:hcl|acid) fumes? absorbers?\b/i],
+ ["Alkali storage",/\balkali (?:storage|tanks?)\b/i],
+ ["DM water transfer pumps",/\bdm water transfer pumps?\b/i],
+ ["Dosing pumps",/\bdosing pumps?\b/i],
+ ["Sludge disposal pumps",/\bsludge disposal pumps?\b/i],
+ ["Condensate extraction pumps",/\b(?:cep|condensate extraction pumps?)\b/i],
+ ["Vacuum pumps",/\bvacuum pumps?\b/i],
+ ["Plate heat exchangers",/\b(?:phe|plate heat exchangers?)\b/i],
+ ["Chlorination",/\bchlorination\b/i],
+ ["DM Plant",/\b(?:dm plant|deminerali[sz]ation plant)\b/i],
+ ["Steam turbines",/\b(?:(?:main|steam) )?turbines?\b/i],
+ ["Condenser",/\bcondensers?\b/i],["HPSU-HPU",/\b(?:hpsu|hpu)\b/i],
+ ["Pumps",/\bpumps?\b/i],["Valves",/\bvalves?\b/i],["Bearings",/\bbearings?\b/i],
+ ["Gaskets",/\bgaskets?\b/i],["Pipelines",/\bpipelines?\b/i],["Mechanical seals",/\bmechanical seals?\b/i]
+];
+const clean=v=>String(v||"").normalize("NFKC").replace(/[._/\\:–—()-]+/g," ").replace(/\s+/g," ").trim();
+function singleRef(text,re){
+ const values=[...new Set(Array.from(text.matchAll(re),m=>m[1]))];
+ return values.length===1?values[0]:""
+}
+export function classify(name,folder,text=""){
+ const stem=clean(name.replace(/\.[^.]+$/,"")),parents=folder.split("/").reverse().map(clean),body=clean(text.slice(0,60000)),lead=body.slice(0,450);
+ const parts=[stem,...parents,body],full=parts.join(" ");
+ const sensitive=/\b(?:e sr|esr|service books?|pay slips?|salary|staff|employees?|aadhaar|aadhar|pan card|cl s|leave|el applications?|joining|relieving|medical|personnel|personal|bank account|passwords?)\b/i.test([stem,...parents,lead].join(" "));
+ const evidence=new Map();
+ function offer(k,n,why){const prior=evidence.get(k)||{score:0,why:[]};prior.score+=n;prior.why.push(why);evidence.set(k,prior)}
+ const drawing=/\.(?:dwg|dxf)$/i.test(name);
+ if(drawing)offer("Drawings",100,"CAD extension");
+ for(let [k,re] of rules){
+  const boost=["PR","PO","WO"].includes(k)?0:1;
+  if(re.test(stem))offer(k,10+boost,"file name");
+  let depth=parents.findIndex(p=>re.test(p));
+  if(depth>=0)offer(k,Math.max(3,6-depth),"folder");
+  if(re.test(lead))offer(k,7+boost,"opening text");
+  else if(re.test(body))offer(k,3,"document text")
+ }
+ if(/\b(?:tax invoice|invoice no|invoice number|bill no)\b/i.test(lead))offer("Invoices",7,"invoice heading");
+ if(/\b(?:drawing|drg|dwg) (?:number|no|title)\b/i.test(lead))offer("Drawings",8,"drawing heading");
+ if(/\b(?:opening|adjustment|extension) of (?:a )?temp(?:orary)? adv/i.test(lead))offer("Temporary Advances",8,"advance heading");
+ if(/\bannual maintenance contract/i.test(full))evidence.delete("Maintenance");
+ const known=[];
+ for(let p of [stem,lead,...parents,body]){
+  let match=assets.find(([,re])=>re.test(p));
+  if(match&&!known.includes(match[0]))known.push(match[0])
+ }
+ const equipment=known[0]||"";
+ if(equipment)offer("Equipment",5,"equipment name");
+ let pr=singleRef(stem+" "+body,/\b(?:pr|p r|purchase requisition)(?:\s*(?:no|number|ref))?\s*#?\s*(\d{6,14})\b/gi);
+ let po=singleRef(stem+" "+body,/\b(?:po|p o|purchase order)(?:\s*(?:no|number|ref))?\s*#?\s*(\d{6,14})\b/gi);
+ if(pr)offer("PR",2,"PR number");
+ if(po)offer("PO",2,"PO number");
+ const ranked=[...evidence].sort((a,b)=>b[1].score-a[1].score),best=ranked[0],second=ranked[1];
+ let category="Others",reason="No reliable match";
+ if(sensitive)reason="Possible personnel or private file · administrator review";
+ else if(best&&best[1].score>=5){
+  if(second&&best[1].score===second[1].score)reason="Mixed signals · "+best[0]+" / "+second[0];
+  else{category=best[0];reason=category+" · "+best[1].why.join(", ")}
+ }
+ if(category==="PR"&&!pr&&/^\d{6,14}$/.test(stem))pr=stem;
+ if(category==="PO"&&!po&&/^\d{6,14}$/.test(stem))po=stem;
+ const eq=sensitive?"":equipment;
+ const folderName=category+((category==="Equipment"||category==="Drawings")&&eq?"/"+eq:"");
+ return {Folder:folderName,Equipment:eq,"PR number":sensitive?"":pr,"PO number":sensitive?"":po,Tags:[category,eq].filter(Boolean).join(", "),"Filed by":reason}
+}
+

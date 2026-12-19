@@ -1,0 +1,30 @@
+import {classify} from "./filing.mjs";
+import assert from "node:assert/strict";
+const tests=[
+ ["001.pdf","TM&CAM Sharing 52/Temporary advance & Imprest","","Temporary Advances"],
+ ["123.pdf","","Opening of Temp. Adv. for the purchase of a dosing pump","Temporary Advances"],
+ ["PUMP-101.dwg","DM Plant","","Drawings/Pumps"],
+ ["test.pdf","","Drawing No: 3124 - DM Water Transfer Pump","Drawings/DM water transfer pumps"],
+ ["A.docx","UF Membrane","","Equipment/UF membranes"],
+ ["document.pdf","BHEL bills","TAX INVOICE PO number 4500031403","Invoices"],
+ ["0012345678.pdf","PR PDFs","","PR"],
+ ["sample.doc","TEMP ADVANCE","","Temporary Advances"],
+ ["table.xlsx","","Capital Budget proposal","Budget"],
+ ["SD-IV.pdf","DM Plant","purchase requisition 1000062022","PR"],
+ ["meeting.docx","","Minutes of Meeting","Meetings"],
+ ["ABC.pdf","","","Others"],
+ ["misc.pdf","TM&CAM Sharing 52","Staff salary adjustment invoice","Others"],
+ ["SD IV.docx","Drawings","PR 0080900021","PR"],
+ ["pump.dxf","","","Drawings/Pumps"],
+ ["AVC.xlsx","AMC 2025-26","","AMC"],
+ ["invoice.pdf","","purchase order 12345678","Invoices"],
+ ["report.pdf","","Emergency note for replacement of valves","Emergency notes"],
+ ["unrelated.zip","TM&CAM Sharing 52","","Others"]
+];
+let count=0;
+for(let [name,path,text,expected] of tests){let r=classify(name,path,text);if(r.Folder!==expected){console.log(name,r.Folder,"wanted",expected);count++}}
+assert.equal(count,0);
+assert.equal(classify("0012345678.pdf","PR PDFs")["PR number"],"0012345678");
+assert.equal(classify("file.pdf","","PO No. 4500031403")["PO number"],"4500031403");
+assert.equal(classify("file.pdf","","PR 0000001 PR 0000002")["PR number"],"");
+console.log(tests.length+" routes and three reference checks passed");

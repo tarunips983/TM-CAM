@@ -1,3 +1,4 @@
+import {attachIntake} from "./intake.mjs";
 import multer from "multer";
 import Excel from "exceljs";
 import yauzl from "yauzl";
@@ -63,6 +64,7 @@ export function smartOffice(app,db){
   res.json({batch:data});
  });
  const read=(req,res)=>new Promise((ok,fail)=>multer({storage:multer.memoryStorage(),limits:{fileSize:12582912,files:1}}).single("file")(req,res,e=>e||!req.file?fail(Error()):ok(req.file)));
+ attachIntake(route,db,bucket,read);
  route("post","/attachment",async(req,res)=>{
   const file=await read(req,res),key=randomUUID();
   if(!/\.(pdf|docx?|xlsx?|pptx?|png|jpe?g|webp|zip|dwg|dxf)$/i.test(file.originalname))return res.sendStatus(415);
