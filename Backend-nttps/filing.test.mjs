@@ -1,6 +1,12 @@
 import {classify} from "./filing.mjs";
 import assert from "node:assert/strict";
 const tests=[
+ ["Rain coat and Rain suit.docx","Eng Staff","","Safety & workwear"],
+ ["salary estimate.docx","Staff","","Others"],
+ ["01-PP-0-BOM(OLD PP).pdf","PO","","Drawings/Bill of materials"],
+ ["Temp adv approval SAP copy.pdf","","Estimate","Temporary Advances"],
+ ["Primary water pump spares.pdf","","Invoices","Spares"],
+ ["Comparitive statement.xlsx","","","Tenders"],
  ["001.pdf","TM&CAM Sharing 52/Temporary advance & Imprest","","Temporary Advances"],
  ["123.pdf","","Opening of Temp. Adv. for the purchase of a dosing pump","Temporary Advances"],
  ["PUMP-101.dwg","DM Plant","","Drawings/Pumps"],

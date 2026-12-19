@@ -7,7 +7,7 @@ const inFolder=(x,k)=>isDoc(x)&&(x.Folder===k||x.Folder?.startsWith(k+"/"));
 const fileSize=n=>n>=1048576?(n/1048576).toFixed(1)+" MB":Math.ceil(n/1024)+" KB";
 let chosenFolder="",favoriteOnly=false,selectedUpload=null;
 function openFiles(folder="",ids=null){
- f={};go(folder==="Others"?"Others":"Documents");chosenFolder=folder==="Others"?"":folder;selectedUpload=ids;draw()
+ f={};go(folder==="Others"?"Others":"Documents");chosenFolder=folder==="Others"?"":folder;selectedUpload=ids;render()
 }
 function fileHeader(h){
  if(admin&&view!=="Add files")h.append(btn("↑ Add files",()=>go("Add files"),"ink"));
@@ -94,7 +94,7 @@ function fileIntake(){
  choose.hidden=folder.hidden=true;folder.setAttribute("webkitdirectory","");folder.setAttribute("directory","");
  choose.setAttribute("aria-label","File picker");folder.setAttribute("aria-label","Folder picker");
  const add=btn("Upload files",()=>choose.click(),"primary"),dirs=btn("Upload folder",()=>folder.click());
- const zone=box("drop-files",E("div","↑","upload-symbol"),E("h2","Drop files or folders here"),E("p","Subfolders are included. Smart Office reads each file and sorts it into Documents."),row(add,dirs),choose,folder,E("small","PDF, Word, Excel, PowerPoint, images, CSV, TXT, ZIP, DWG and DXF · 12 MB per file"));
+ const zone=box("drop-files",E("div","↑","upload-symbol"),E("h2","Drop files or folders here"),E("p","Subfolders are included. Smart Office reads each file and files it in the matching register or a new section."),row(add,dirs),choose,folder,E("small","PDF, Word, Excel, PowerPoint, images, CSV, TXT, ZIP, DWG and DXF · 12 MB per file"));
  const help=box("panel route-note",E("div","AUTOMATIC FILING","cap"),E("h2","Where files go"),E("p","Invoices, advances, PRs, POs, equipment and drawings appear under Files in their registers. Unclear or sensitive matches go to Others."),E("small","Administrator-only uploads. Text extraction runs on the office app server. Legacy Office, CAD and ZIP files use names and paths. Your Windows originals stay unchanged."),row(btn("Documents",()=>openFiles()),btn("Others",()=>openFiles("Others"))));
  const stats=E("b"),meter=E("progress"),list=box("file-list"),info=E("small"),summary=box("file-overview"),filter=opt(["Ready","Reading","Filed","Failed","Skipped","Duplicate","In recycle bin"],"","All statuses");
  const start=btn("Upload & sort",sendQueue,"primary"),stop=btn("Pause after this file",()=>{stopAfter=true;stop.disabled=true}),retry=btn("Retry failed",()=>{for(let i of queue)if(i.state==="Failed"){i.state="Ready";i.note=""}sendQueue()}),clear=btn("Clear list",()=>{queue=[];filter.value="";paint()}),see=btn("View filed documents",()=>openFiles("",new Set(queue.filter(i=>i.state==="Filed").map(i=>i.id))),"ink");
@@ -110,7 +110,7 @@ function fileIntake(){
   meter.max=queue.length||1;meter.value=queue.length-ready.length-(active?1:0);meter.hidden=!queue.length;
   start.disabled=!ready.length||running||scanning;clear.disabled=running||scanning||!queue.length;add.disabled=dirs.disabled=running||scanning;stop.hidden=!running;stop.disabled=stopAfter;
   retry.hidden=!failed.length||running;see.hidden=!filed.length||running;
-  summary.replaceChildren(...Object.entries(Object.groupBy(filed,i=>i.destination)).map(([k,v])=>E("span",k+" · "+v.length,"tag completed")));
+  summary.replaceChildren(...Object.entries(Object.groupBy(filed,i=>i.destination)).map(([k,v])=>btn(k+" · "+v.length+" ↗",()=>openDestination(k),"chip")));
   const shown=queue.filter(i=>!filter.value||i.state===filter.value);
   if(active&&shown.includes(active))startIndex=Math.floor(shown.indexOf(active)/100)*100;
   if(startIndex>=shown.length)startIndex=0;
@@ -118,6 +118,7 @@ function fileIntake(){
   if(!shown.length)return;
   for(const item of shown.slice(startIndex,startIndex+100)){
    let a=box("file-item",box("",E("b",item.name),E("small",item.folder||"Selected file")),E("span",fileSize(item.size)),box("",E("b",item.destination||item.state),E("small",item.note)),E("span",item.state,"tag "+(item.state==="Filed"?"completed":item.state==="Failed"?"overdue":"")));
+   if(!running&&item.id&&find(item.id)&&!find(item.id).bin)a.append(btn("View",()=>openRecord(find(item.id))));
    if(!running&&item.file)a.append(btn("Remove",()=>{queue.splice(queue.indexOf(item),1);paint()},"plain"));
    list.append(a)
   }
@@ -129,3 +130,15 @@ function fileIntake(){
 }
 function protectQueue(e){if(running||scanning){e.preventDefault();e.returnValue=""}}
 
+
+function fileBelongs(x,t){return !!filingRoutes[t]&&inFolder(x,filingRoutes[t])}
+function openDestination(k){
+ const tab=Object.keys(filingRoutes).find(t=>filingRoutes[t]===k.split("/")[0]);
+ if(!tab)return openFiles(k);
+ f={};go(tab);deskFilter="Files";draw()
+}
+function fileSections(nav){
+ const extra=uniq(live.filter(isDoc).map(x=>x.Folder?.split("/")[0])).filter(k=>k!=="Others"&&!Object.values(filingRoutes).includes(k)).sort();
+ if(extra.length)nav.append(E("small","Document sections"));
+ for(let k of extra)nav.append(btn(k,()=>openFiles(k),view==="Documents"&&chosenFolder===k?"active":""))
+}

@@ -56,6 +56,8 @@ live=[{type:'Indents',Title:'DM plant repairs'}]
 assert.equal(waterCandidates().length,1)
 live=all=["Others","Temporary Advances","Drawings/DM Plant","Equipment/Pumps"].map((Folder,i)=>({type:"Documents",Folder,Title:"Example "+i,_id:"document"+i,Category:"File"}))
 go("Others");assert.equal(deskRows.length,1);assert.equal(deskRows[0].Folder,"Others")
+go("Drawings");assert.ok(deskRows.some(x=>x.Folder==="Drawings/DM Plant"))
+go("Advances");assert.ok(deskRows.some(x=>x.Folder==="Temporary Advances"))
 openFiles("Drawings");assert.equal(deskRows.length,1);assert.equal(deskRows[0].Folder,"Drawings/DM Plant")
 openFiles("Temporary Advances");assert.equal(deskRows.length,1)
 stageFile({name:"pump.pdf",webkitRelativePath:"Work/DM Plant/pump.pdf",size:2048})

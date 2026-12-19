@@ -1,6 +1,6 @@
 "use strict";
 let deskFilter="",deskTerm="",deskResize=null,deskCleanup=null,reportOpen=false,deskRows=[],deskCols=[],deskPosition=0,deskLeft=0,visibleRows=[];
-const statusGroup=x=>norm(x.Status)==="cancelled"?"Cancelled":done(x)?"Completed":late(x)?"Overdue":"Open";
+const statusGroup=x=>isDoc(x)?"Files":norm(x.Status)==="cancelled"?"Cancelled":done(x)?"Completed":late(x)?"Overdue":"Open";
 function displayValue(x,k){
  if(k==="Title"||k==="Email")return name(x);
  if(k==="Size"&&x.type==="Documents")return fileSize(x.Size||0);
@@ -68,7 +68,7 @@ function prepareGrid(a,tools){
  if(filesOnly()&&admin)tools.append(btn("Move",()=>moveDocuments(selection())),btn("New folder",()=>edit({type:"Documents",Category:"Folder",Folder:chosenFolder})));
  let top=box("desk-top"),tabs=box("status-tabs"),term=input(deskTerm,"search");term.placeholder="Find in this register";term.setAttribute("aria-label","Find in this register");
  let local=deskTerm?a.filter(x=>matches(x,deskTerm)):a;
- if(filesOnly()){tabs.className="status-tabs file-tabs";fileTabs(tabs)}else for(let tag of ["","Open","Overdue","Completed","Cancelled"]){
+ if(filesOnly()){tabs.className="status-tabs file-tabs";fileTabs(tabs)}else for(let tag of ["","Open","Overdue","Completed","Cancelled",...(local.some(isDoc)?["Files"]:[])]){
  let n=tag?local.filter(x=>statusGroup(x)===tag).length:local.length;
  if(!n&&tag==="Cancelled"&&deskFilter!==tag)continue;
  let b=btn(tag||"All",()=>{deskFilter=tag;deskPosition=0;draw()},tag===deskFilter?"chosen":"");b.append(E("span",n.toLocaleString("en-IN")));tabs.append(b)
@@ -121,8 +121,8 @@ function renderWindow(a,cols,update){
  let check=input("","checkbox");check.checked=picked.has(x._id);check.setAttribute("aria-label","Select row "+(i+1));
  check.onchange=()=>{if(check.checked)picked.add(x._id);else picked.delete(x._id);line.classList.toggle("selected",check.checked);mark()};
  line.append(box("cell lead",check,E("span",i+1)));
- let title=btn(name(x),()=>detail(x),"work-title");title.title=name(x);
- const meta=E("small",uniq([x.type,x.Ref,x._source]).join("  ·  "));
+ let title=btn(name(x),()=>openRecord(x),"work-title");title.title=name(x);
+ const meta=E("small",uniq(isDoc(x)?[x["Document type"],x.Folder]:[x.type,x.Ref,x._source]).join("  ·  "));
  line.append(box("cell pinned",title,meta));
  const badge=E("span",displayValue(x,"Status"),"tag "+statusGroup(x).toLowerCase());
  if(card){line.append(box("card-info",badge,E("b",displayValue(x,"Amount")),E("small",[x["PR number"]&&"PR "+x["PR number"],x["PO number"]&&"PO "+x["PO number"],due(x)||x.Date].filter(Boolean).join("  ·  "))));return line}
@@ -132,7 +132,7 @@ function renderWindow(a,cols,update){
  else{let text=E("span",v===""?"—":v,v===""?"muted":"value");cell.append(text);if(k==="Due date"&&late(x)){text.className="bad";if(!p.compact)cell.append(E("small",days(due(x))+" days late","bad"))}}
  cell.title=String(v);line.append(cell)
  }
- line.ondblclick=e=>{if(!e.target.closest("button,input"))detail(x)};
+ line.ondblclick=e=>{if(!e.target.closest("button,input"))openRecord(x)};
  return line
  }
  function paint(){
@@ -234,7 +234,7 @@ function deskStart(){
  toggle.onclick=()=>{if(matchMedia("(max-width:960px)").matches)side.classList.toggle("open");else document.body.classList.toggle("folded")};
  document.addEventListener("keydown",ev=>{
  if(reportOpen){if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="p"){ev.preventDefault();document.querySelector(".print-actions .primary")?.click()}return}
- if(document.querySelector(".writer[open]"))return;
+ if(document.querySelector(".writer[open],.file-viewer[open]"))return;
  if(ev.key==="Escape"&&!dialog.open){side.classList.remove("open");document.body.classList.remove("expanded","filter-open")}
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="k"&&!dialog.open){ev.preventDefault();$("#search").focus();$("#search").select()}
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="p"){

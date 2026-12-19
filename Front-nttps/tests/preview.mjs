@@ -1,0 +1,61 @@
+// Browser integration with synthetic files and a fully mocked API.
+import chromium from "@sparticuz/chromium";
+import {chromium as engine} from "playwright-core";
+import {readFile} from "node:fs/promises";
+const browser=await engine.launch({args:chromium.args,executablePath:await chromium.executablePath(),headless:true});
+try{
+ const p=await browser.newPage();
+ p.setDefaultTimeout(9000);
+ p.on("pageerror",e=>console.error(e.message));
+ await p.route("**/*",async r=>{
+  const url=new URL(r.request().url());
+  if(url.hostname!=="desk.test")return r.abort();
+  let path=url.pathname;
+  if(path==="/js/config.js")return r.fulfill({contentType:"text/javascript",body:'localStorage.setItem("adminToken","mock");window.tmRequest=async path=>path.startsWith("/smart/attachment/")?new Response(window.example):Response.json(path==="/smart"?{admin:true,rows:[],name:"Test"}:[])'});
+  try{await r.fulfill({body:await readFile("dist"+path),contentType:path.endsWith("js")?"text/javascript":path.endsWith("css")?"text/css":path.endsWith("html")?"text/html":"application/octet-stream"})}catch{await r.abort()}
+ });
+ await p.goto("https://desk.test/smart.html");
+ await p.waitForFunction(()=>typeof admin!=="undefined"&&admin);
+ await p.evaluate(async()=>{
+  window.example=letterPackage("<w:p><w:r><w:t>Testing</w:t></w:r></w:p>",false,20);
+  window.startFile=async ext=>{
+   const file={key:"test",name:"test."+ext};
+   live=all=[{_id:"test",_v:1,type:"Documents",Category:"File",Folder:"Drawings/Test",Title:file.name,files:[file]}];
+   go("Drawings");if(deskRows.length!==1)throw Error("Missing file");
+   await viewFile(all[0],file);
+   console.log(document.querySelector(".file-viewer[open]>small").textContent)
+  };
+  await startFile("docx");
+  if(!document.querySelector(".file-stage iframe")?.contentDocument?.body.innerText.includes("Testing"))throw Error(document.querySelector(".file-viewer>small").textContent);
+  window.confirm=()=>true;
+  window.tmRequest=async (path,opts)=>{
+   if(path==="/smart/attachment"){window.output=opts.body.get("file");return Response.json({key:"updated",size:output.size})}
+   if(opts?.method==="POST"){window.version=JSON.parse(opts.body)[0];return Response.json({})}
+   return Response.json(path==="/smart"?{admin:true,rows:[],name:"Test"}:[])
+  }
+ });
+ await p.getByText("Edit in Letter studio",{exact:true}).click();
+ await p.locator(".letter-body").fill("Edited");
+ await p.getByText("Save version",{exact:true}).click();
+ await p.waitForFunction(()=>window.version?.body.files[1].archived);
+ await p.evaluate(async()=>{
+  if(!(await (await JSZip.loadAsync(output)).file("word/document.xml").async("string")).includes("Edited"))throw Error("Word save failed");
+  document.querySelector(".writer").close();window.version=null;
+  await reader("sheet");
+  const b=XLSX.utils.book_new();XLSX.utils.book_append_sheet(b,XLSX.utils.aoa_to_sheet([[1,2]]),"Sheet1");
+  window.example=XLSX.write(b,{type:"array",bookType:"xlsx"});
+  await startFile("xlsx")
+ });
+ await p.getByText("Edit workbook",{exact:true}).click();
+ await p.locator(".formula-line input").last().fill("27");
+ await p.locator(".file-viewer[open]").getByText("Save version",{exact:true}).click();
+ await p.waitForFunction(()=>window.version?.body.files[1].archived);
+ await p.setViewportSize({width:390,height:820});
+ await p.evaluate(async()=>{
+  if(XLSX.read(await output.arrayBuffer()).Sheets.Sheet1.A1.v!==27)throw Error("Cell save failed");
+  window.example="%PDF-1.4\n1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj\n2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj\n3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100]>> endobj\ntrailer <</Root 1 0 R /Size 4>>\n%%EOF";
+  await startFile("pdf");
+  if(!document.querySelector(".file-viewer[open] canvas"))throw Error(document.querySelector(".file-viewer[open]>small").textContent)
+ });
+ console.log("Passed Word and Excel round trips, Drawings register and mobile PDF rendering.")
+}finally{await browser.close()}

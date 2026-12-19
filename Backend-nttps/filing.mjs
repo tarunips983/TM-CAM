@@ -61,6 +61,8 @@ export function classify(name,folder,text=""){
   [/\b(?:gate passes?|gate pass)\b/i,"Gate passes"],
   [/\b(?:test certificate|service certificate|completion certificate)s?\b/i,"Certificates"],
   [/\b(?:work allocation|joining report|relieving report)\b/i,"Staff administration"],
+  [/\b(?:quo|quotations?|rfq)\b/i,"Tenders"],
+  [/\b(?:spares?|inventory)\b/i,"Spares"],
   [/\b(?:audit|audit objection)\b/i,"Audit"],
   [/\b(?:daily progress|monthly progress)\b/i,"Progress reports"]
  ].find(([pattern])=>pattern.test(stem))?.[1];

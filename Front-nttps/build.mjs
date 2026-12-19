@@ -16,3 +16,4 @@ for(const [file,name] of Object.entries({
  "pdfjs-dist/wasm":"wasm"
 }))await cp("node_modules/"+file,"dist/office/"+name,{recursive:true});
 
+await import("./tests/preview.mjs");

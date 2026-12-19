@@ -57,14 +57,14 @@ function filtered(){return sortRows((view==="Recycle bin"?all.filter(x=>x.bin):l
  if(!query&&view==="Others"&&!inFolder(x,"Others"))return false;
  if(filesOnly()&&(chosenFolder&&!inFolder(x,chosenFolder)||favoriteOnly&&x.Favorite!=="Yes"||selectedUpload&&!selectedUpload.has(x._id)))return false;
  if(!business(x)||!matches(x,query)||focus&&!focus(x))return false;
- if(!query&&!focus&&types.includes(view)&&view!=="Master work"&&view!=="Workflow"&&x.type!==view)return false;
+ if(!query&&!focus&&types.includes(view)&&view!=="Master work"&&view!=="Workflow"&&x.type!==view&&!fileBelongs(x,view))return false;
  if(!query&&!focus&&view==="Workflow"&&!(["Indents","Estimates","PO","WO","AMC","Advances","Invoices"].includes(x.type)||x.Stage||x.type==="Workflow"||x["Work ID"]||x["PR number"]))return false;
  return Object.entries(f).every(([k,v])=>!v||(k==="From"?x.Date>=v:k==="To"?x.Date<=v:k==="Sub-division"&&v==="Unassigned"?!x[k]:x[k]===v))
 }))}
 function render(){
  const nav=$("nav"),scroll=nav.scrollTop;nav.replaceChildren();
- for(const [g,ts] of Object.entries(groups)){nav.append(E("small",g));for(let t of ts)if(admin||!["Add files","Excel import","Access","Recycle bin","History","Settings"].includes(t))nav.append(btn(t,()=>go(t),view===t?"active":""))}nav.scrollTop=scroll;
- const title=query?"Search results":view,h=$("#heading");h.replaceChildren(box("",E("div",(f.Division||"All divisions")+"   /   "+(f["Sub-division"]||"All sub-divisions"),"cap"),E("h1",title)),btn("Refresh",refresh));
+ for(const [g,ts] of Object.entries(groups)){nav.append(E("small",g));for(let t of ts)if(admin||!["Add files","Excel import","Access","Recycle bin","History","Settings"].includes(t))nav.append(btn(t,()=>go(t),view===t?"active":""))}fileSections(nav);nav.scrollTop=scroll;
+ const title=query?"Search results":view==="Documents"&&chosenFolder?chosenFolder:view,h=$("#heading");h.replaceChildren(box("",E("div",(f.Division||"All divisions")+"   /   "+(f["Sub-division"]||"All sub-divisions"),"cap"),E("h1",title)),btn("Refresh",refresh));
  if(view==="Overview"&&!query)h.append(btn("Print summary",summaryReport));h.append(btn("Filters",()=>document.body.classList.toggle("filter-open"),"mobile-filters"));
  fileHeader(h);
  if(admin&&!["Templates","Others","Add files","Documents"].includes(view))h.append(btn("+ New "+({Indents:"indent",Estimates:"estimate","Master work":"work",Actions:"action",Invoices:"invoice",Meetings:"meeting",Documents:"document"}[view]||(types.includes(view)?view:"work")),()=>edit({type:types.includes(view)?view:"Master work"}),"primary"));
@@ -80,7 +80,7 @@ function draw(){
  if(!query&&!focus){
  if(view==="Add files"&&admin)return fileIntake();
  if(view==="Drawings")drawingBar(a);
- if(view==="Shutdown"||view==="Spares"||view==="Advances"||view==="Budget"||view==="Invoices"||view==="AMC"||view==="Actions")reportBar(a);
+ if(view==="Shutdown"||view==="Spares"||view==="Advances"||view==="Budget"||view==="Invoices"||view==="AMC"||view==="Actions")reportBar(a.filter(x=>!isDoc(x)));
  if(view==="Overview"){
  if(admin&&f["Sub-division"]==="Water System"){
  let p=box("panel division-panel",E("b","Division registers"),E("small","All areas · Older entries keep their existing classifications. Select a register to show all areas.")),r=row();
@@ -226,7 +226,10 @@ function detail(x){
  if(x.type==="Budget")panel.append(E("b","Utilization "+(x["Utilization percentage"]??"—")+"%",num(x["Utilization percentage"])>=num((x["Alert thresholds"]||"75,90,100").split(",")[0])?"bad":"good"));
  if(x.type==="Estimates")panel.append(E("p",words(num(x.Amount))));
  if(x.lines?.length)panel.append(table([...lineKeys,"Balance","Value"],x.lines.map(r=>[...lineKeys,"Balance","Value"].map(k=>r[k]))));
- for(let file of x.files||[])panel.append(btn("Download "+file.name,async()=>{try{download(file.name,await(await tmRequest("/smart/attachment/"+encodeURIComponent(x._id)+"/"+file.key)).blob())}catch(e){notify(e.message)}}));
+ for(let file of x.files||[]){
+ const actions=row();
+ if(canView(file))actions.append(btn(file.archived?"View previous version":"View file",()=>viewFile(x,file),"primary"));
+ panel.append(actions);actions.append(btn((file.archived?"Previous · ":"Download ")+file.name,async()=>{try{download(file.name,await(await tmRequest("/smart/attachment/"+encodeURIComponent(x._id)+"/"+file.key)).blob())}catch(e){notify(e.message)}}))}
  panel.append(box("grid",...Object.entries(x).filter(([k,v])=>!k.startsWith("_")&&k!=="parent"&&v!=null&&v!==""&&typeof v!=="object").map(([k,v])=>box("panel",E("small",k),E("b",v)))));
  if(links.length){panel.append(E("h2","Related history"),btn("Compare linked records",()=>compare([x,...links])),table(["Date","Register","Title","Status","Amount"],links.sort((a,b)=>String(b.Date).localeCompare(String(a.Date))).map(y=>[y.Date,y.type,btn(name(y),()=>detail(y)),y.Status,y.Amount?money(y.Amount):"—"])))}
 }
