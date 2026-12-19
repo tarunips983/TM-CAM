@@ -9,8 +9,8 @@ for(const [file,name] of Object.entries({
  "jszip/dist/jszip.min.js":"zip.js",
  "@e965/xlsx/dist/xlsx.full.min.js":"sheet.js",
  "docx-preview/dist/docx-preview.min.js":"word.js",
- "pdfjs-dist/build/pdf.min.mjs":"pdf.mjs",
- "pdfjs-dist/build/pdf.worker.min.mjs":"pdf.worker.mjs",
+ "pdfjs-dist/legacy/build/pdf.min.mjs":"pdf.mjs",
+ "pdfjs-dist/legacy/build/pdf.worker.min.mjs":"pdf.worker.mjs",
  "pdfjs-dist/standard_fonts":"standard_fonts",
  "pdfjs-dist/cmaps":"cmaps",
  "pdfjs-dist/wasm":"wasm"
