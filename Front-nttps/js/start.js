@@ -1,0 +1,1 @@
+try{if(!location.hash&&!location.search&&localStorage.adminToken&&JSON.parse(localStorage.loggedUser).role==="admin")location.replace("smart.html")}catch{}

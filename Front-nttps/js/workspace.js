@@ -90,7 +90,7 @@ function showView(){
 }
 function render(){
   nav();el("heading").textContent=views[view]?.[0]||currentSheet()?.label||"Register";el("extra").replaceChildren();el("metrics").replaceChildren();el("insights").replaceChildren();el("register").hidden=true;el("refresh").hidden=!signedIn;el("lookup").hidden=!signedIn;
-  if(!signedIn){el("notice").textContent="";const b=node("div",null,"banner");b.append(node("h2","Division workspace"),node("p","Sign in to open indents, estimates and pending office work."),link("Sign in to workspace","login.html"));el("extra").append(b);return;}
+  if(!signedIn){el("notice").textContent="";const b=node("div",null,"banner");b.append(node("h2","TM&CAM Smart Office"),node("p","This private workspace helps invited staff track indents, estimates, purchase orders and maintenance for Stage V. It uses separate Smart Office accounts. Never use your APGENCO, SAP or email password here."),link("Sign in to workspace","login.html"));el("extra").append(b);return;}
   if(!busy)el("notice").textContent=Object.keys(errors).length?"Could not refresh "+Object.keys(errors).join(", ")+". Select Refresh to retry.":"";
   if(view==="templates")return templates();
   if(view==="tools")return officeTools();

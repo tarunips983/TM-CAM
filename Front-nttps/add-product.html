@@ -6,7 +6,7 @@
     <meta charset="UTF-8" />
     <title>Admin - PDF Database + Daily Progress</title>
     
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="/office/sheet.js"></script>
     <style>
     body { font-family: Arial; background:#f4f4f4; padding:20px; margin:0; }
     header { background:#232f3e; color:white; padding:12px 20px; display:flex; justify-content:space-between; align-items:center; }
@@ -1853,7 +1853,7 @@ async function loadCLData() {
     data.forEach((cl, index) => {
         const photo = cl.photo_url
             ? `<img src="${cl.photo_url}" class="default-photo">`
-            : `<img src="https://icon-library.com/images/no-picture-available-icon/no-picture-available-icon-20.jpg" class="default-photo">`;
+            : `<img src="/workspace-mark.svg" class="default-photo">`;
 
         tbody.innerHTML += `
             <tr>

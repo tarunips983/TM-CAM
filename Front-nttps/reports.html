@@ -7,7 +7,7 @@
   <title>TM&CAM - PDF Records</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" style="border-radius: 25px;" href="https://upload.wikimedia.org/wikipedia/en/f/ff/Andhra_Pradesh_Power_Generation_Company_Limited.jpg">
+  <link rel="icon" style="border-radius: 25px;" href="/workspace-mark.svg">
   <style>
 /* ---------- RESTORED: Desktop + Shared styles (unchanged) ---------- */
 body {
@@ -61,9 +61,7 @@ header h1 { margin: 0; font-size: 22px; }
     border: none;
     width: 360px;
 }
-#passwordModal {
-    z-index: 10000; /* higher than recordDetailsModal */
-}
+
 .estimate-table tbody tr {
     cursor: pointer;
 }
@@ -534,7 +532,7 @@ aside.left-bar:hover {
   /* Better form inputs */
   input[type="text"],
   input[type="email"],
-  input[type="password"],
+  
   input[type="date"],
   select,
   textarea {
@@ -748,10 +746,8 @@ aside.left-bar:hover {
     z-index: 9000;
 }
 
-/* Password Modal — MUST be higher */
-#passwordModal {
-    z-index: 10000 !important;
-}
+
+
 
 .product-grid {
     display:grid;
@@ -1032,9 +1028,7 @@ header.dark-mode input::placeholder { color:#bbb !important; }
     z-index:999;
 }
 #scrollTopBtn:hover { transform:scale(1.15); background:#ff9900; }
-#passwordModal {
-    backdrop-filter: blur(4px);
-}
+
 
 footer {
     background:#232f3e;
@@ -1427,7 +1421,7 @@ main {
     transition: 0.3s;
 }
 @media (max-width: 768px) {
-    .nav-right a[onclick="openPasswordModal()"] {
+    .nav-right a[onclick="requireWorkspaceLogin()"] {
         display: none !important;
     }
 }
@@ -3262,13 +3256,9 @@ header, main, section, .container, .right-panel, #pdf-grid-wrapper { min-width: 
 
 <style>.workspace-return{display:block;padding:8px 16px;color:#12594a;background:#e3eee8;font:600 14px/1.5 system-ui} @media(max-width:760px){body{padding:0;max-width:100%}header,.tabs,header .buttons{flex-wrap:wrap}.container,main,section,.table-scroll{min-width:0;max-width:100%;box-sizing:border-box}.table-scroll{overflow-x:auto}input,select,textarea{max-width:100%;box-sizing:border-box}}</style></head>
 <body><a href="index.html" class="workspace-return">← Division workspace</a>
-  <!-- Chrome autofill trap -->
-<input type="text" name="fake-username" style="display:none">
-<input type="password" name="fake-password" style="display:none">
-
   <header>
     <div style="display:flex;align-items:center;gap:12px">
-      <img src="https://upload.wikimedia.org/wikipedia/en/f/ff/Andhra_Pradesh_Power_Generation_Company_Limited.jpg"
+      <img src="/workspace-mark.svg"
            alt="logo" style="height:42px;border-radius:4px;background:#fff;padding:2px">
       <h1>TM&CAM - PDF Records</h1>
     </div>
@@ -3494,7 +3484,7 @@ header, main, section, .container, .right-panel, #pdf-grid-wrapper { min-width: 
 <div class="smart-auth-bar">
   <div class="smart-user-menu">
     <div id="smartAvatar" class="smart-avatar" onclick="toggleSmartUserMenu()">
-      <img src="https://ui-avatars.com/api/?name=User&background=0d6efd&color=fff">
+      <img src="/workspace-mark.svg">
     </div>
 
     <div id="smartUserDropdown" class="smart-user-dropdown">
@@ -3767,18 +3757,6 @@ header, main, section, .container, .right-panel, #pdf-grid-wrapper { min-width: 
   </div>
 </div>
 
-<!-- Password modal (unchanged) -->
-  <div id="passwordModal" style="display:none;position:fixed;inset:0;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);z-index:1400">
-    <div id="passwordBox" style="background:#fff;padding:20px;border-radius:12px;min-width:280px;max-width:360px">
-      <h3 style="margin-top: 0px;margin-bottom: 25px;text-align: center;">🔐 Enter Admin Credentials</h3>
-      <input id="usernameInput" placeholder="Username" style="width:100%;padding:8px;margin-bottom: 15px;border-radius: 10px;">
-      <input id="passwordInput" type="password" placeholder="Password" style="width:100%;padding:8px;margin-bottom: 15px;border-radius: 10px;">
-      <div style="display:flex;gap:8px;justify-content:flex-end">
-        <button onclick="verifyPassword()" style="padding:8px 12px;border:0;border-radius:6px;color: #ffffff;background-color: #378cdd;cursor: pointer;">Submit</button>
-        <button onclick="closePasswordModal()" style="background:#dc3545;color:#fff;padding:8px 12px;border:0;border-radius:6px;cursor: pointer;">Cancel</button>
-      </div>
-    </div>
-  </div>
 <button id="goBottomBtn" class="floating-btn">⬇️</button>
 <button id="goTopBtn" class="floating-btn">⬆️</button>
 
@@ -3822,7 +3800,7 @@ function getCurrentUser() {
   if (stored) {
     try { return JSON.parse(stored); } catch (e) {}
   }
-  const token = localStorage.getItem("adminToken") || localStorage.getItem("rememberToken") || "";
+  const token = localStorage.getItem("adminToken") || "";
   const payload = decodeJwtPayload(token) || {};
   const email = payload.email || payload.sub || localStorage.getItem("savedEmail") || "";
   const name = payload.name || payload.username || (email ? email.split('@')[0] : "User");
@@ -3840,7 +3818,7 @@ function getAuditInfo(record = {}) {
 }
 
 function authFetchOptions(options = {}) {
-  const token = localStorage.getItem("adminToken") || localStorage.getItem("rememberToken");
+  const token = localStorage.getItem("adminToken");
   return token ? { ...options, headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` } } : options;
 }
 
@@ -4200,7 +4178,7 @@ function handleSmartAuth() {
 
     }
 
-    openPasswordModal();
+    requireWorkspaceLogin();
 
     document.getElementById("smartUserDropdown")
         ?.classList.remove("active");
@@ -4464,7 +4442,7 @@ console.log("Index records[0]:", records[0]);
     .map((r, i) => `
         <tr class="list-row" onclick='openRecordDetails(event, ${JSON.stringify(r).replace(/'/g,"&apos;")})' style="border-bottom:1px solid #eee; animation-delay: ${i * 0.05}s">
             <td style="padding:10px;border:1px solid #ddd;text-align:center;">
-                <img src="https://upload.wikimedia.org/wikipedia/en/f/ff/Andhra_Pradesh_Power_Generation_Company_Limited.jpg"
+                <img src="/workspace-mark.svg"
                      style="height:40px;border-radius:4px;">
             </td>
             <td style="padding:10px;border:1px solid #ddd;">${r.workName}</td>
@@ -4516,7 +4494,7 @@ container.innerHTML = records.map((r, i) => {
     const recordData = JSON.stringify(r).replace(/'/g, "&apos;");
     return `
       <div class="product" role="article" onclick='openRecordDetails(event, ${recordData})' style="animation-delay:${i * 0.05}s">
-        <img src="https://upload.wikimedia.org/wikipedia/en/f/ff/Andhra_Pradesh_Power_Generation_Company_Limited.jpg"
+        <img src="/workspace-mark.svg"
              alt="APGENCO logo" />
         <div class="product-info">
           <h3>${summarize(r.workName)}</h3>
@@ -4661,7 +4639,7 @@ function hideAILoginOverlay() {
 
 function triggerSmartLogin() {
   hideAILoginOverlay();
-  openPasswordModal(); // ✅ your existing modal
+  requireWorkspaceLogin(); // ✅ your existing modal
 }
 
 
@@ -4766,7 +4744,7 @@ function renderEstimates(data) {
         const rec = JSON.stringify(r).replace(/'/g,"&apos;");
         return `
         <div class="product" onclick='openRecordDetails(event, ${rec})' style="animation-delay:${i * 0.05}s">
-            <img src="https://upload.wikimedia.org/wikipedia/en/f/ff/Andhra_Pradesh_Power_Generation_Company_Limited.jpg"/>
+            <img src="/workspace-mark.svg"/>
 
             <div class="product-info">
                 <h3>${r.description}</h3>
@@ -4797,7 +4775,7 @@ function showAllEstimates(btn) {
 }
 function requireFileLogin(action) {
   if (!isFileUserLoggedIn()) {
-    openPasswordModal();
+    requireWorkspaceLogin();
     return false;
   }
   return true;
@@ -4813,7 +4791,7 @@ async function uploadFile() {
   const token = localStorage.getItem("adminToken");
   if (!token) {
     pendingUpload = true;
-    openPasswordModal();
+    requireWorkspaceLogin();
     return;
   }
 
@@ -4902,7 +4880,7 @@ function escapeHtml(value = "") {
 function handleFileDownload(url, filename) {
   if (!isLoggedIn()) {
     pendingDownloadUrl = { url, filename };
-    openPasswordModal();
+    requireWorkspaceLogin();
     return;
   }
   triggerDownload(url, filename);
@@ -5180,8 +5158,8 @@ function modernConfirm({ title = "Confirm action", text = "Are you sure?", okTex
 }
 
 async function authedDelete(url, label) {
-    const token = localStorage.getItem("adminToken") || localStorage.getItem("rememberToken");
-    if (!token) { openPasswordModal(); return false; }
+    const token = localStorage.getItem("adminToken");
+    if (!token) { requireWorkspaceLogin(); return false; }
     const yes = await modernConfirm({ title: `Delete ${label}?`, text: `This will remove this ${label}. Please confirm before continuing.`, okText: "Yes, delete" });
     if (!yes) return false;
     const res = await fetch(url, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
@@ -5252,7 +5230,7 @@ window.openCreateEstimateBox = (event) => { event?.stopPropagation?.(); openEsti
 window.closeEstimateEditor = () => document.getElementById("estimateEditorModal").classList.remove("active");
 document.getElementById("estimateEditorForm")?.addEventListener("submit", async event => {
     event.preventDefault();
-    const token = localStorage.getItem("adminToken") || localStorage.getItem("rememberToken"); if (!token) return openPasswordModal();
+    const token = localStorage.getItem("adminToken"); if (!token) return requireWorkspaceLogin();
     const id = document.getElementById("estimateEditId").value;
     const payload = Object.fromEntries(new FormData(event.target).entries()); delete payload.id;
     
@@ -5272,7 +5250,7 @@ window.openEditDailyBox = event => { event?.stopPropagation?.(); openDailyEditor
 window.openCreateDailyBox = event => { event?.stopPropagation?.(); openDailyEditor({}); };
 window.closeDailyEditor = () => document.getElementById("dailyEditorModal").classList.remove("active");
 document.getElementById("dailyEditorForm")?.addEventListener("submit", async event => {
-    event.preventDefault(); const token = localStorage.getItem("adminToken") || localStorage.getItem("rememberToken"); if (!token) return openPasswordModal();
+    event.preventDefault(); const token = localStorage.getItem("adminToken"); if (!token) return requireWorkspaceLogin();
     document.getElementById("dailyEditTableHTML").value = collectDailyEditorTableHTML();
     const payload = Object.fromEntries(new FormData(event.target).entries());
     payload.rowCount = document.querySelectorAll("#dailyEditTable tbody tr").length;
@@ -5289,7 +5267,7 @@ window.openEditClBox = (event, c) => { event?.stopPropagation?.(); openClEditor(
 window.openCreateClBox = event => { event?.stopPropagation?.(); openClEditor({}); };
 window.closeClEditor = () => document.getElementById("clEditorModal").classList.remove("active");
 document.getElementById("clEditorForm")?.addEventListener("submit", async event => {
-    event.preventDefault(); const token = localStorage.getItem("adminToken") || localStorage.getItem("rememberToken"); if (!token) return openPasswordModal();
+    event.preventDefault(); const token = localStorage.getItem("adminToken"); if (!token) return requireWorkspaceLogin();
     const fd = new FormData(event.target); if (!document.getElementById("clEditPhoto")?.files?.[0]) fd.delete("photo");
     const res = await fetch(`${SERVER_URL}/cl`, { method:"POST", headers:{ Authorization:`Bearer ${token}` }, body:fd });
     if (!res.ok) return alert("Failed to save CL bio data."); closeClEditor(); await renderCLBioData(); alert("CL bio data saved successfully.");
@@ -5340,9 +5318,9 @@ window.closeRecordEditor = function() {
 document.getElementById("recordEditorForm")?.addEventListener("submit", async function(event) {
     event.preventDefault();
 
-    const token = localStorage.getItem("adminToken") || localStorage.getItem("rememberToken");
+    const token = localStorage.getItem("adminToken");
     if (!token) {
-        openPasswordModal();
+        requireWorkspaceLogin();
         return;
     }
 
@@ -5446,7 +5424,7 @@ function handleFileAuthClick() {
 
     loadFiles(); // ✅ FORCE immediate refresh
   } else {
-    openPasswordModal();
+    requireWorkspaceLogin();
   }
 }
 
@@ -5875,7 +5853,7 @@ async function renderCLBioData() {
   .map(c => {
     const photo = c.photo_url
       ? c.photo_url
-      : "https://icon-library.com/images/no-picture-available-icon/no-picture-available-icon-20.jpg";
+      : "/workspace-mark.svg";
 
     return `
       <div class="cl-card">
@@ -5913,76 +5891,7 @@ async function renderCLBioData() {
 }
 
 
-    // password modal helpers
-    window.openPasswordModal = function(){ document.getElementById('passwordModal').style.display='flex'; document.getElementById('usernameInput').focus(); }
-    window.closePasswordModal = function(){ document.getElementById('passwordModal').style.display='none'; document.getElementById('usernameInput').value=''; document.getElementById('passwordInput').value=''; }
-    document.getElementById('passwordInput').addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); verifyPassword(); }})
-
-    window.verifyPassword = async function(){
-  const username = document.getElementById('usernameInput').value.trim();
-  const pass = document.getElementById('passwordInput').value.trim();
-
-  if(!username || !pass){
-    alert('Please enter a username and password.');
-    return;
-  }
-
-  try{
-    const res = await fetch(`${SERVER_URL}/login`, {
-      method:'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ email: username, password: pass })
-    });
-
-    if (res.ok) {
-  const data = await res.json();
-
-  localStorage.setItem("adminToken", data.token);
-  localStorage.setItem("isAdmin", "true");
-  localStorage.setItem("loggedUser", JSON.stringify({ name: data.name || data.username || username.split("@")[0], email: username, role: data.role || "viewer" }));
-
-  closePasswordModal();
-
-  syncAllLoginUI();
-      updateLoginButtons();
-
-hideAILoginOverlay();
-loadFiles();
-
-// ✅ Resume pending download after login
-if (pendingDownloadUrl) {
-  triggerDownload(
-    pendingDownloadUrl.url,
-    pendingDownloadUrl.filename
-  );
-  pendingDownloadUrl = null;
-}
-
-if (pendingAIMessage) {
-  aiInput.value = pendingAIMessage;
-  pendingAIMessage = null;
-  sendAI();
-}
-
-
-  // ✅ If upload was pending, continue upload
-  if (pendingUpload) {
-    pendingUpload = false;
-    uploadFile();
-  }
-}
- else {
-      const err = await res.json();
-      alert('❌ ' + (err.message || 'Incorrect email or password!'));
-    }
-
-  } catch(e){
-    console.error('Login error', e);
-    alert('⚠️ Could not connect to the login server.');
-  }
-      document.getElementById("smartUserDropdown")?.classList.remove("active");
-
-};
+    window.requireWorkspaceLogin = function(){location.replace("login.html?redirect=reports.html")};
 
 function loadUser() {
     const user = JSON.parse(localStorage.getItem("loggedUser"));

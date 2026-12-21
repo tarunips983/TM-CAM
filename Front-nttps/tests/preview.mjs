@@ -16,6 +16,24 @@ try{
   if(path==="/js/config.js")return r.fulfill({contentType:"text/javascript",body:'localStorage.setItem("adminToken","mock");window.tmRequest=async path=>path.startsWith("/smart/attachment/")?new Response(window.example):Response.json(path==="/smart"?{admin:true,rows:[],name:"Test"}:[])'});
   try{await r.fulfill({body:await readFile("dist"+path),contentType:path.endsWith("js")?"text/javascript":path.endsWith("css")?"text/css":path.endsWith("html")?"text/html":"application/octet-stream"})}catch{await r.abort()}
  });
+ // Check the actual login UI at phone width. No real account or network request.
+ await p.setViewportSize({width:390,height:820});
+ await p.goto("https://desk.test/login.html?redirect=https%3A%2F%2Fexample.invalid");
+ await p.evaluate(()=>{
+  const form=document.querySelector("#auth");
+  if(!form||form.method!=="post"||form.querySelector("#submit").disabled||document.documentElement.scrollWidth>innerWidth)throw Error("Phone sign-in layout or initialization failed");
+  if(target!=="index.html")throw Error("Invalid return path accepted");
+  if(form.elements.code.disabled!==true||form.elements.invite.disabled!==true)throw Error("Inactive inputs enabled");
+  document.querySelector("#register").click();
+  if(form.elements.invite.disabled||!form.elements.code.disabled)throw Error("Invitation flow failed");
+  document.querySelector("#back").click();document.querySelector("#reset").click();
+  if(!form.elements.password.disabled||!form.elements.code.disabled)throw Error("Reset page state failed");
+ });
+ const reports=await readFile("dist/reports.html","utf8");
+ if(/fake-username|fake-password|passwordInput|type=["']password|verifyPassword\(/i.test(reports))throw Error("Unexpected credential fields in reports");
+ await p.setViewportSize({width:1280,height:820});
+ console.log("Verified phone sign-in, invitation, reset, return paths and removal of legacy credential inputs.");
+
  const cases=[
   ["PR 7777777777.pdf",["PURCHASE REQUISITION FOR SERVICE","PR No. : 0000000801","PR Date : 01.04.2026","Estimated Value : 349.00","Name of the Work Maintenance"]],
   ["Again.pdf",["PURCHASE REQUISITION FOR SERVICE","PR No. : 0000000801","PR Date : 01.04.2026","Estimated Value : 349.00","Name of the Work Maintenance"]],

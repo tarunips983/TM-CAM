@@ -5,15 +5,15 @@ const target=["index.html","add-product.html","settings.html","reports.html"].in
 let mode="login",sent=false,working=false;
 function show(id,enabled){get(id).hidden=!enabled;get(id).querySelectorAll("input").forEach(i=>{i.disabled=!enabled;i.required=enabled&&i.type!=="checkbox";});}
 function draw(){
-  get("title").textContent=mode==="login"?"Staff sign in":mode==="register"?"Create staff account":"Reset password";
-  get("help").textContent=sent?"Enter the six-digit code from your email. It expires in 10 minutes.":mode==="register"?"Use your division invitation code and a password of at least 12 characters, including upper and lower case, a number and a symbol.":"";
+  get("title").textContent=mode==="login"?"Workspace sign in":mode==="register"?"Accept workspace invitation":"Reset workspace password";
+  get("help").textContent=sent?"Enter only the six-digit code sent by Smart Office for this request. It expires in 10 minutes.":mode==="register"?"Use your division invitation code and a password of at least 12 characters, including upper and lower case, a number and a symbol.":"";
   show("passLabel",mode==="login"||(mode==="register"&&!sent)||(mode==="reset"&&sent));show("codeLabel",sent);show("inviteLabel",mode==="register"&&!sent);show("rememberLabel",mode==="login");
-  get("passTitle").textContent=mode==="login"?"Password":"New password";fields.password.autocomplete=mode==="login"?"current-password":"new-password";fields.email.readOnly=sent;
+  get("passTitle").textContent=mode==="login"?"Workspace password":"New workspace password";fields.password.autocomplete=mode==="login"?"current-password":"new-password";fields.email.readOnly=sent;
   get("submit").textContent=mode==="login"?"Sign in":!sent?"Send verification code":mode==="register"?"Verify account":"Save new password";
   for(const id of ["register","reset"])get(id).hidden=mode!=="login";get("back").hidden=mode==="login";get("resend").hidden=!sent;
 }
 function change(next){HTMLFormElement.prototype.reset.call(form);mode=next;sent=false;get("status").textContent="";fields.email.value=localStorage.getItem("savedEmail")||"";fields.remember.checked=!!fields.email.value;draw();}
-async function request(path,body){const r=await fetch(window.API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(85000)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.message||"The service is unavailable. Try again.");return j;}
+async function request(path,body){const r=await fetch("https://nttps-backend.onrender.com"+path,{method:"POST",redirect:"error",cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(85000)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.message||"The service is unavailable. Try again.");return j;}
 async function submit(resending=false){
   if(working)return;working=true;for(const b of form.querySelectorAll("button"))b.disabled=true;
   get("status").textContent="Connecting to the portal…";const email=fields.email.value.trim().toLowerCase(),password=fields.password.value;
@@ -36,3 +36,5 @@ async function submit(resending=false){
   finally{working=false;for(const b of form.querySelectorAll("button"))b.disabled=false;}
 }
 form.onsubmit=e=>{e.preventDefault();submit();};get("register").onclick=()=>change("register");get("reset").onclick=()=>change("reset");get("back").onclick=()=>change("login");get("resend").onclick=()=>submit(true);change("login");
+
+get("submit").disabled=false;
