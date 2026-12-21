@@ -8,6 +8,13 @@ const browser=await engine.launch({args:chromium.args,executablePath:await chrom
 try{
  const p=await browser.newPage();
  p.setDefaultTimeout(9000);
+ async function waitForState(check){
+  const until=Date.now()+12000;
+  while(!await p.evaluate(check)){
+   if(Date.now()>until)throw Error("State not reached: "+check.toString());
+   await new Promise(ok=>setTimeout(ok,75));
+  }
+ }
  p.on("pageerror",e=>console.error(e.message));
  await p.route("**/*",async r=>{
   const url=new URL(r.request().url());
@@ -48,7 +55,7 @@ try{
  }
 
  await p.goto("https://desk.test/smart.html");
- await p.waitForFunction(()=>typeof admin!=="undefined"&&admin);
+ await waitForState(()=>typeof admin!=="undefined"&&admin);
  await p.evaluate(()=>{
   const fallback=window.tmRequest;
   window.received=[];
@@ -63,7 +70,7 @@ try{
  });
  await p.locator(".drop-files input[type=file]").first().setInputFiles(batch);
  await p.getByText("Read & save new records",{exact:true}).click();
- await p.waitForFunction(()=>document.querySelector(".file-work").innerText.includes("6 of 6 processed"));
+ await waitForState(()=>document.querySelector(".file-work").innerText.includes("6 of 6 processed"));
  await p.evaluate(()=>{
   const counts=document.querySelector(".file-work").innerText;
   if(received.length!==3||received[0].Ref!=="0000000801"||received[1].Ref!=="4500000002"||received[2].Ref!=="SD-IV/0003"||!counts.includes("Already exists · 2")||!counts.includes("Review · 1"))throw Error(counts);
@@ -97,7 +104,7 @@ try{
  await p.getByText("Edit in Letter studio",{exact:true}).click();
  await p.locator(".letter-body").fill("Edited");
  await p.getByText("Save version",{exact:true}).click();
- await p.waitForFunction(()=>window.version?.body.files[1].archived);
+ await waitForState(()=>window.version?.body.files[1].archived);
  await p.evaluate(async()=>{
   if(!(await (await JSZip.loadAsync(output)).file("word/document.xml").async("string")).includes("Edited"))throw Error("Word save failed");
   document.querySelector(".writer").close();window.version=null;
@@ -112,7 +119,7 @@ try{
  await p.locator(".formula-line input").last().press("Enter");
  await p.locator(".formula-line input").last().fill("00127");
  await p.locator(".file-viewer[open]").getByText("Save version",{exact:true}).click();
- await p.waitForFunction(()=>window.version?.body.files[1].archived);
+ await waitForState(()=>window.version?.body.files[1].archived);
  await p.evaluate(data=>{window.example=Uint8Array.from(atob(data),c=>c.charCodeAt(0))},"JVBERi0xLjcKJcK1wrYKCjEgMCBvYmoKPDwvVHlwZS9DYXRhbG9nL1BhZ2VzIDIgMCBSPj4KZW5kb2JqCgoyIDAgb2JqCjw8L1R5cGUvUGFnZXMvQ291bnQgMS9LaWRzWzQgMCBSXT4+CmVuZG9iagoKMyAwIG9iago8PD4+CmVuZG9iagoKNCAwIG9iago8PC9UeXBlL1BhZ2UvTWVkaWFCb3hbMCAwIDU5NSA4NDJdL1JvdGF0ZSAwL1Jlc291cmNlcyAzIDAgUi9QYXJlbnQgMiAwIFIvQ29udGVudHNbNSAwIFJdPj4KZW5kb2JqCgo1IDAgb2JqCjw8L0xlbmd0aCAzOT4+CnN0cmVhbQoKcQoxMDAgNjkyIDUwIDUwIHJlCmgKMCBHIDAgMSAwIHJnIEIKUQoKZW5kc3RyZWFtCmVuZG9iagoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE2IDAwMDAwIG4gCjAwMDAwMDAwNjIgMDAwMDAgbiAKMDAwMDAwMDExNCAwMDAwMCBuIAowMDAwMDAwMTM1IDAwMDAwIG4gCjAwMDAwMDAyNDIgMDAwMDAgbiAKCnRyYWlsZXIKPDwvU2l6ZSA2L1Jvb3QgMSAwIFIvSURbPEMzOEVDMkEwNkE3MTMwQzM5MkMzODlDMjhFMUFDMjk0PjxFMzYxMjhGNUIyOTk4OTVEOUE1REJBQjRDMzA5RUJGRT5dPj4Kc3RhcnR4cmVmCjMzMAolJUVPRgo=");
  await p.setViewportSize({width:390,height:820});
  await p.evaluate(async()=>{
