@@ -13,21 +13,18 @@ begin
     (k='Estimate' and (kind<>'Estimates' or n !~ '^[A-Za-z0-9][A-Za-z0-9./_-]{0,79}$')) then raise exception 'invalid register number'; end if;
  rec_id:=case when kind='Estimates' then 'Estimate-'||k||'-' else k||'-' end||lower(n);
  perform pg_advisory_xact_lock(hashtextextended(k||':'||lower(n),0));
- if kind='Estimates' and coalesce(estimate_no,'')<>'' and k='PR' then
-   perform pg_advisory_xact_lock(hashtextextended('Estimate:'||lower(estimate_no),0));
- end if;
  select case when s.body->>'bin'='true' then 'Recycle bin' else s.body->>'type' end into hit
  from public.tmcam_smart_current s where s.id=rec_id or
  (s.body->>'type' in ('Indents','Estimates','PR','PO','AMC') and (
   (k='PR' and btrim(coalesce(nullif(s.body->>'PR number',''),case when s.body->>'type'='PR' then s.body->>'Ref' end))=n)
   or (k='PO' and btrim(coalesce(nullif(s.body->>'PO number',''),case when s.body->>'type'='PO' then s.body->>'Ref' end))=n)
-  or (kind='Estimates' and coalesce(estimate_no,'')<>'' and s.body->>'type'='Estimates' and lower(btrim(s.body->>'Ref'))=lower(estimate_no))
+  or (k='Estimate' and s.body->>'type'='Estimates' and lower(btrim(s.body->>'Ref'))=lower(estimate_no))
  )) limit 1;
  if hit is null and exists(select from public.records r where r.is_deleted is not true and
     ((k='PR' and btrim(r.pr_no::text)=n) or (k='PO' and btrim(r.po_no::text)=n))) then hit:='Indents'; end if;
  if hit is null and exists(select from public.estimates e where e.is_deleted is not true and
     ((k='PR' and btrim(e."prNo"::text)=n) or (k='PO' and btrim(e."poNo"::text)=n) or
-    (kind='Estimates' and coalesce(estimate_no,'')<>'' and lower(btrim(e."estimateNo"::text))=lower(estimate_no)))) then hit:='Estimates'; end if;
+    (k='Estimate' and lower(btrim(e."estimateNo"::text))=lower(estimate_no)))) then hit:='Estimates'; end if;
  if hit is not null then return jsonb_build_object('result','Already exists','register',hit); end if;
  if payload is null then return jsonb_build_object('result','New'); end if;
  if payload->>'type' is distinct from kind or nullif(btrim(payload->>'Title'),'') is null

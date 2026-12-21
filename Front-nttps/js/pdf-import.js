@@ -18,7 +18,7 @@ const pdfImport=(()=>{
   if(!number)return;
   return all.find(y=>["PR","PO","Indents","Estimates","AMC"].includes(y.type)&&
    (kind!=="Estimate"&&norm(y[kind+" number"]||(y.type===kind?y.Ref:""))===norm(number)||
-   x.type==="Estimates"&&x.Ref&&y.type==="Estimates"&&norm(y.Ref)===norm(x.Ref)))
+   kind==="Estimate"&&x.Ref&&y.type==="Estimates"&&norm(y.Ref)===norm(x.Ref)))
  }
  function status(j,state,message=""){j.state=state;j.message=message;paint()}
  async function process(j){
@@ -41,7 +41,7 @@ const pdfImport=(()=>{
    if(x.type!=="Estimates")x.Ref=id(x)[1];
    if(x.Date)x.FY=fy(x.Date);
    const form=new FormData();
-   form.append("record",JSON.stringify(x));form.append("filename",j.file.name);form.append("file",j.file);
+   form.append("record",JSON.stringify({...x,extractedPages:undefined}));form.append("filename",j.file.name);form.append("file",j.file);
    status(j,"Saving","Checking the live register and attaching PDF");
    const result=await smart("/pdf-register",{method:"POST",body:form});
    if(result.result==="Already exists")return status(j,"Already exists","Skipped · "+result.register);
@@ -77,11 +77,12 @@ const pdfImport=(()=>{
    if(c.tagName==="TEXTAREA")l.className="wide";form.append(l)
   }
   const extracted=E("details");extracted.append(E("summary","Read extracted text"),E("pre",x.extractedPages?.join("\n\n"),"pdf-raw"));
-  modal("Review · "+j.file.name,error,form,extracted,row(btn("Download original",()=>download(j.file.name,j.file)),btn("Check number and save",()=>{
+  modal("Review · "+j.file.name,error,form,extracted,row(btn("View PDF",()=>viewFile({type:"PDF import",_v:"Preview"},{name:j.file.name},j.file)),btn("Download original",()=>download(j.file.name,j.file)),btn("Check number and save",()=>{
    const copy={...x,type:type.value};
    for(const [k,c] of Object.entries(controls))copy[k]=c.value.trim();
    copy.Ref=copy.type==="Estimates"?copy["Estimate number"]:copy[copy.type+" number"];
    if(copy.type==="PR")delete copy["PO number"];
+   if(copy.type==="PO"&&copy["PR number"]&&!/^\d{6,14}$/.test(copy["PR number"])){error.textContent="Check the linked PR number.";return}
    if(copy.Amount!=="")copy.Amount=Number(copy.Amount);
    const reason=problem(copy);if(reason){error.textContent=reason;dialog.scrollTop=0;return}
    const kind=copy.type;

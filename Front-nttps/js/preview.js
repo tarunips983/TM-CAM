@@ -30,10 +30,10 @@ function versionWriter(file,filename){
   return {...changed,_v:x._v+1}
  }
 }
-async function viewFile(x,file){
+async function viewFile(x,file,localFile=null){
  const pop=E("dialog",null,"file-viewer"),stage=box("file-stage"),bar=box("file-bar"),note=E("small","Opening private file…"),heading=E("b",file.name);
  let state={dirty:false,saving:false},dispose=()=>{},source=x;
- const editable=admin&&!x.bin&&!file.archived;
+ const editable=!localFile&&admin&&!x.bin&&!file.archived;
  function close(){if(state.saving||state.dirty&&!confirm("Discard unsaved changes?"))return false;pop.close();return true}
  const protect=e=>{if(state.dirty||state.saving){e.preventDefault();e.returnValue=""}};
  window.addEventListener("beforeunload",protect);
@@ -44,7 +44,8 @@ async function viewFile(x,file){
  pop.append(top,bar,stage,note);document.body.append(pop);pop.showModal();
  const ext=file.name.split(".").pop().toLowerCase();
  try{
-  const blob=await(await tmRequest("/smart/attachment/"+encodeURIComponent(x._id)+"/"+encodeURIComponent(file.key))).blob();
+  if(localFile)actions.firstElementChild.remove();
+  const blob=localFile||await(await tmRequest("/smart/attachment/"+encodeURIComponent(x._id)+"/"+encodeURIComponent(file.key))).blob();
   if(!pop.open)return;
   actions.prepend(btn("Download",()=>download(file.name,blob)));
   note.textContent="Rendering…";

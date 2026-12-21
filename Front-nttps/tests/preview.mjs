@@ -50,6 +50,11 @@ try{
   const counts=document.querySelector(".file-work").innerText;
   if(received.length!==3||received[0].Ref!=="0000000801"||received[1].Ref!=="4500000002"||received[2].Ref!=="SD-IV/0003"||!counts.includes("Already exists · 2")||!counts.includes("Review · 1"))throw Error(counts);
  });
+ await p.locator(".pdf-item").getByRole("button",{name:"Review",exact:true}).click();
+ await p.getByRole("button",{name:"View PDF",exact:true}).click();
+ await p.locator(".file-viewer[open] canvas").waitFor();
+ await p.locator(".file-viewer[open]").getByText("Close",{exact:true}).click();
+ await p.evaluate(()=>dialog.close());
  console.log("Mixed PDF import verified: 3 saves, 2 exact duplicates, 1 review.");
 
  await p.evaluate(async()=>{

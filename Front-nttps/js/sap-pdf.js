@@ -38,16 +38,17 @@ const sapPDF=(()=>{
  }
  function parse(pages){
   const sections=pages.map(rows),allRows=sections.flat(),lines=allRows.map(r=>r.text),text=lines.join("\n"),head=lines.slice(0,40).join("\n");
-  const prs=numbers(text,/\b(?:purchase\s+requisition(?:\s*\(\s*PR\s*\))?|p\.?\s*r\.?)\s*(?:no\.?|number|#)\s*[:.#-]?\s*(?:PR\s*)?(\d{6,14})\b/gi);
-  const pos=numbers(text,/\b(?:purchase\s+order(?:\s*\(\s*PO\s*\))?|p\.?\s*o\.?)\s*(?:no\.?|number|#)\s*[:.#-]?\s*(?:PO\s*)?(\d{6,14})\b/gi);
+  const prs=numbers(text,/\b(?:purchase\s+requisition(?:\s*\(\s*PR\s*\))?|p\.?\s*r\.?)\s*(?:no\.?|number|#)\s*(?:(?:&|and|\/)\s*date)?\s*[:.#-]?\s*(?:PR\s*)?(\d{6,14})\b/gi);
+  const pos=numbers(text,/\b(?:purchase\s+order(?:\s*\(\s*PO\s*\))?|p\.?\s*o\.?)\s*(?:no\.?|number|#)\s*(?:(?:&|and|\/)\s*date)?\s*[:.#-]?\s*(?:PO\s*)?(\d{6,14})\b/gi);
   const est=numbers(text,/\b(?:estimate|est\.)\s*(?:no\.?|number|#)\s*[:.#-]?\s*((?=[\w./-]*\d)[A-Z0-9][\w./-]{0,79})/gi);
   const emergency=/office note for emergency work approval/i.test(head);
   const poHeading=/^(?:\d+[.)]?\s*)?(?:purchase order(?:\s+for\b|$|\s*(?:no|number|#))|p\.?\s*o\.?\s*(?:no|number|#))/im.test(head);
   const prHeading=/^purchase requisition (?:for|of)\b/im.test(head);
-  const type=emergency||prHeading?"PR":poHeading?"PO":est.length||/^(?:detailed |cost |service |material )?estimate(?:\s+for\b|\s*$)/im.test(head)?"Estimates":prs.length&&!pos.length?"PR":pos.length&&!prs.length?"PO":"";
+  const type=emergency||prHeading?"PR":/^purchase order\s*$/im.test(head)?"PO":est.length||/^(?:detailed |cost |service |material )?estimate(?:\s+for\b|\s*$)/im.test(head)?"Estimates":poHeading?"PO":prs.length&&!pos.length?"PR":pos.length&&!prs.length?"PO":"";
   const one=a=>a.length===1?a[0]:"",pr=one(prs),po=one(pos),estimate=one(est);
   let warnings=[];
   if(!text.trim())warnings.push("No selectable PDF text. Check the document manually.");
+  if(prs.length&&pos.length&&!poHeading&&!prHeading&&!emergency&&type!=="Estimates")warnings.push("Confirm the document type.");
   if(!type)warnings.push("Select the register.");
   if((type==="PO"?pos:prs).length>1||type==="Estimates"&&est.length>1)warnings.push("Multiple document numbers. Check the original.");
   const get=re=>tidy(head.match(re)?.[1]);
@@ -77,7 +78,7 @@ const sapPDF=(()=>{
   const why=note[7]||block(/^(?:Justification(?: of PR)?|Necessity(?: of (?:the )?work)?)\s*:?\s*/i,/^(?:Brief Description|Enclosure|DMS No|Terms and conditions)/i);
   const division=note[4]||field("Division|Name of (?:the )?Division"),sd=note[5]||field("Sub[- ]?division|Name of (?:the )?Sub[- ]?division");
   const sub=(sd+" "+title).match(/\b(?:sub[ -]?division|sd)\s*[-:]?\s*(IV|III|II|I|[1-4])\b/i)?.[1]?.toUpperCase();
-  const docDate=dates(type==="PO"?field("P\\.?\\s*O\\.? Date|Purchase order date|Order date"):type==="Estimates"?field("Estimate Date"):field("P\\.?\\s*R\\.? Date|Requisition Date"))||dates(lineValue(/^Date\s*:\s*/i));
+  const docDate=dates(type==="PO"?field("P\\.?\\s*O\\.? Date|Purchase order date|Order date"):type==="Estimates"?field("Estimate Date"):field("P\\.?\\s*R\\.? Date|Requisition Date"))||dates(lineValue(type==="PO"?/^(?:P\.?\s*O\.?|purchase order)\s*(?:no\.?|number)\s*(?:&|and|\/)\s*date\s*[:.-]?\s*/i:/^(?:PR|purchase requisition)\s*(?:no\.?|number)\s*(?:&|and|\/)\s*date\s*[:.-]?\s*/i))||dates(lineValue(/^Date\s*:\s*/i));
   const cost=note[9]||(type==="PO"?lineValue(/^(?:grand total|total (?:order |po )?value|net order value|order value|total amount|PO value|total price)\s*[:=-]?\s*/i):field("Estimated Value|Estimated Cost|Estimate Amount|Estimated Amount|Total estimated amount|Approximate cost of (?:the )?work")||lineValue(/^(?:Grand total|Total estimate(?:d cost)?|Total amount)\s*[:=-]?\s*/i));
   const amount=price(cost);
   const parsed=items(lines),work=title||parsed.lines[0]?.Description||"";
@@ -93,6 +94,8 @@ const sapPDF=(()=>{
   "Work date":emergency?dates(work):"","Necessity of work":why,"Brief description":detail,"Detailed scope of work":type==="Estimates"?detail:"","Estimated value":type==="PR"?amount:"","Total estimated amount":type==="Estimates"?amount:"","Total order value":type==="PO"?amount:"",
   "Service groups":parsed.groups.join("\n"),"Work year":work.match(/\b20\d{2}-\d{2}\b/)?.[0],"PDF pages":pages.length,
   lines:parsed.lines,extractedPages:sections.map(a=>a.map(r=>r.text).join("\n"))};
+  if(parsed.lines.length&&new Set(parsed.lines.map(row=>row.Item)).size!==parsed.lines.length)warnings.push("Repeated item numbers. Check the schedule.");
+  if(type==="PR"&&parsed.lines.length&&amount!==""&&Math.abs(parsed.lines.reduce((n,r)=>n+r.Value,0)-amount)>.02)warnings.push("Line items and printed total differ. Check taxes or missing rows.");
   if(!work)warnings.push("Check work description.");
   if(amount==="")warnings.push("No confirmed total.");
   if(!docDate&&!emergency)warnings.push("No confirmed document date.");
