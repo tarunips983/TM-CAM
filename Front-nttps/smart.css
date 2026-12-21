@@ -231,3 +231,17 @@ dialog.writer[open]{width:98vw;height:97dvh;max-width:98vw;max-height:97dvh;back
 .pdf-raw{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38dvh;overflow:auto;padding:14px;background:#f2f6fb}
 @media(max-width:750px){.pdf-item{grid-template-columns:1fr auto;gap:8px}.pdf-item>div:first-child{grid-column:1/-1}.pdf-item>div:nth-child(3){grid-row:3;grid-column:1/-1}.pdf-item .row{grid-column:2;grid-row:2}}
 
+
+.po-schedule{margin:12px 0 18px;min-width:0;max-width:100%}
+.po-schedule .row{justify-content:space-between;margin:0 0 8px}
+.po-schedule .scroll{border:1px solid #d6e0e9;border-radius:9px;max-height:42dvh;overflow:auto}
+.po-schedule table{width:max-content;min-width:100%}
+.po-schedule td{padding:5px;white-space:normal}
+.po-schedule td input{width:95px;min-width:0;padding:6px}
+.po-schedule td:nth-child(1) input,.po-schedule td:nth-child(8) input{width:58px}
+.po-schedule td:nth-child(2) input{width:128px}
+.po-schedule td textarea{width:clamp(220px,31vw,380px);min-height:80px;resize:vertical}
+.po-schedule td button{min-width:0}
+.pdf-item button{white-space:normal;max-width:13rem}
+
+.po-review-option{display:flex;align-items:center;gap:8px;flex-direction:row-reverse;margin-top:12px;cursor:pointer}.po-review-option input{width:17px;height:17px;min-height:0;accent-color:#145fb3}

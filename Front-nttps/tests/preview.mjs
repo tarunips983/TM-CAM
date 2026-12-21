@@ -46,6 +46,9 @@ try{
   ["Again.pdf",["PURCHASE REQUISITION FOR SERVICE","PR No. : 0000000801","PR Date : 01.04.2026","Estimated Value : 349.00","Name of the Work Maintenance"]],
   ["PO.pdf",["PURCHASE ORDER","PO No. : 4500000002","PO Date : 12.04.2026","PR No. : 0000000801","Vendor : Supplier","Subject : Supply of parts","Total Order Value : 1,200.00"]],
   ["Estimate.pdf",["DETAILED ESTIMATE","Estimate No. : SD-IV/0003","Estimate Date : 12.04.2026","Estimated Value : 1,111.00","Name of the Work : Pump maintenance"]],
+  ["Parts.pdf",["To : M/s Sample Supply","PO No: 4500000198 / PROC / V04 / 2025 - 26 DT. 21.02.2026","Sub : Stage V - TM - Supply of test seals for Main Turbine of 800MW - Detailed Purchase Order - Issued - Reg.","Ref : Offer dt. 18.04.2025","Gross PO Amount : INR 150.00","Annexure - I","S.No. Material Code / Description HSN / UOM Qty Unit Price Per Total Value","1 100000012 8481 NO 3 50.00 INR 1 150.00","ACTUATOR LIP SEAL","Total Amount : Rs. 150.00","ChiefEngineer/O&M"]],
+  ["Sheet.pdf",["DRAWING NO: A-500 REV 2","PO No: 4500000198","Scale 1:1"]],
+  ["MissingDate.pdf",["PURCHASE ORDER","PO No. : 4500000199","Subject : Supply of test rings","Gross PO Amount : INR 300.00"]],
   ["Unknown.pdf",["No readable labels"]],
   ["Renamed.pdf",["PURCHASE REQUISITION FOR MATERIAL","PR No. : 0000000999","PR Date : 02.04.2026","Estimated Value : 50.00","Name of the Work : Existing work"]]
  ],batch=[];
@@ -60,6 +63,10 @@ try{
   const fallback=window.tmRequest;
   window.received=[];
   window.tmRequest=async (url,opts)=>{
+   if(url==="/smart/intake"){
+    if(opts.body.get("destination")!=="Drawings")throw Error("Wrong drawing destination");
+    return Response.json({result:"Filed",folder:"Drawings",id:"test-sheet"})
+   }
    if(url!=="/smart/pdf-register")return fallback(url,opts);
    const data=JSON.parse(opts.body.get("record"));
    if(!opts.body.get("file").size)throw Error("Missing PDF");
@@ -70,17 +77,21 @@ try{
  });
  await p.locator(".drop-files input[type=file]").first().setInputFiles(batch);
  await p.getByText("Read & save new records",{exact:true}).click();
- await waitForState(()=>document.querySelector(".file-work").innerText.includes("6 of 6 processed"));
+ await waitForState(()=>document.querySelector(".file-work").innerText.includes("9 of 9 processed"));
  await p.evaluate(()=>{
   const counts=document.querySelector(".file-work").innerText;
-  if(received.length!==3||received[0].Ref!=="0000000801"||received[1].Ref!=="4500000002"||received[2].Ref!=="SD-IV/0003"||!counts.includes("Already exists · 2")||!counts.includes("Review · 1"))throw Error(counts);
+  const order=received[3];
+  if(order?.Date!=="2026-02-21"||order?.lines[0]?.Quantity!==3||order?.lines[0]?.Rate!==50||order?.lines[0]?.Description!=="ACTUATOR LIP SEAL"||order?.Amount!==150||order?.Division!=="TM&CAM"||"Necessity of work" in order||"Brief description" in order)throw Error("Invalid PO "+JSON.stringify(order));
+  if(received.length!==4||received[0].Ref!=="0000000801"||received[1].Ref!=="4500000002"||received[2].Ref!=="SD-IV/0003"||!counts.includes("Already exists · 2")||!counts.includes("Review · 2")||!counts.includes("Filed · 1"))throw Error(counts);
  });
- await p.locator(".pdf-item").getByRole("button",{name:"Review",exact:true}).click();
+ await p.locator(".pdf-item").filter({hasText:"MissingDate.pdf"}).getByRole("button",{name:"Review",exact:true}).click();
+ const review=await p.locator("dialog[open] article").innerText();
+ if(!review.includes("PO date")||!review.includes("PO value")||!review.includes("Material details")||/Necessity of work|Brief description/.test(review))throw Error("PO form fields incorrect");
  await p.getByRole("button",{name:"View PDF",exact:true}).click();
  await p.locator(".file-viewer[open] canvas").waitFor();
  await p.locator(".file-viewer[open]").getByText("Close",{exact:true}).click();
  await p.evaluate(()=>dialog.close());
- console.log("Mixed PDF import verified: 3 saves, 2 exact duplicates, 1 review.");
+ console.log("Mixed PDF import verified: 4 saves, 2 duplicates, 2 reviews and 1 drawing. PO date, fields and items passed.");
 
  await p.evaluate(async()=>{
   window.example=letterPackage("<w:p><w:r><w:t>Testing</w:t></w:r></w:p>",false,20);

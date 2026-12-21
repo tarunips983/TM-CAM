@@ -125,6 +125,7 @@ function dashboard(a){
 const lineKeys=["Item","Code","Description","Make","Model","Part","Drawing","Specification","Quantity","Unit","Rate","Received","Stock","Pending order","Previous rate"];
 const dateField=k=>/date$|^Date$|since$|^(planned|actual) (start|completion)$/i.test(k);
 function calculate(x){
+ const printedPO=x.Source==="PDF import"&&x.type==="PO"?x.Amount:null;
  const n=k=>num(x[k]),set=(k,v)=>x[k]=Math.round(v*100)/100,ratio=(k,a,b)=>{if(b)set(k,100*a/b);else delete x[k]};
  if(x.lines?.length){let seen=new Set();for(let r of x.lines){if(r.Item&&seen.has(norm(r.Item)))throw Error("Repeated line item "+r.Item);seen.add(norm(r.Item));if(num(r.Quantity)<0||num(r.Received)<0||num(r.Received)>num(r.Quantity))throw Error("Check ordered and received quantities.");r.Balance=num(r.Quantity)-num(r.Received);r.Value=r.Rate!==""&&r.Rate!=null?Math.round(num(r.Quantity)*num(r.Rate)*100)/100:num(r.Value)}if(x.lines.every(r=>r.Rate!==""&&r.Rate!=null||r.Value))set("Amount",sum(x.lines,"Value"));if(["PO","WO"].includes(x.type)){if(x.Amount)set("Basic value",x.Amount);set("Ordered quantity",sum(x.lines,"Quantity"));set("Received quantity",sum(x.lines,"Received"))}}
  switch(x.type){
@@ -132,7 +133,7 @@ function calculate(x){
  case "Estimates":if(x.lines?.length||x.Quantity||x["Labour charges"]||x["Material charges"]){set("Amount",(x.lines?.length?n("Amount"):n("Quantity")*n("Unit rate"))+["Labour charges","Material charges","Transportation","Applicable taxes","Other charges"].reduce((s,k)=>s+n(k),0));x["Total estimated amount"]=x.Amount}
  if(x["Revised amount"])ratio("Variation percentage",n("Revised amount")-n("Amount"),n("Amount"));break;
  case "Quotation":if(x["Basic price"]){set("Total landed cost",n("Basic price")+n("Taxes")+n("Freight"));x.Amount=x["Total landed cost"]}break;
- case "PO":case "WO":if(x["Ordered quantity"]!=="")set("Balance quantity",n("Ordered quantity")-n("Received quantity"));if(x["Basic value"]!==""&&x["Basic value"]!=null){set("Amount",n("Basic value")+n("Taxes")+n("Freight"));x["Total order value"]=x.Amount}break;
+ case "PO":case "WO":if(printedPO!=null){x.Amount=printedPO;x["Total order value"]=printedPO;x["PO date"]=x.Date;x["Balance quantity"]=n("Ordered quantity")-n("Received quantity");break}if(x["Ordered quantity"]!=="")set("Balance quantity",n("Ordered quantity")-n("Received quantity"));if(x["Basic value"]!==""&&x["Basic value"]!=null){set("Amount",n("Basic value")+n("Taxes")+n("Freight"));x["Total order value"]=x.Amount}break;
  case "AMC":if(x["Contract value"])x.Amount=x["Contract value"];if(x.Amount&&x["Amount paid"]!==""){set("Balance amount",n("Amount")-n("Amount paid"));ratio("Contract utilization percentage",n("Amount paid"),n("Amount"))}break;
  case "Rate contracts":set("Balance quantities",n("Available quantities")-n("Utilized quantities"));set("Remaining contract value",n("Amount")-n("Cumulative expenditure"));break;
  case "Advances":{let bal=n("Amount received")-n("Actual expenditure");set("Unspent balance",Math.max(0,bal));set("Excess expenditure",Math.max(0,-bal));set("Outstanding",done(x)?0:Math.max(0,n("Amount received")-n("Refund amount")));break}
@@ -226,7 +227,10 @@ function detail(x){
  if(x.type==="Equipment"){let failures=links.filter(y=>y.type==="Failures");panel.append(E("h3","Equipment passport"),E("p",failures.length+" failures · Repair costs "+money(sum(links.filter(y=>["Failures","Maintenance"].includes(y.type)),"Maintenance cost"))),E("p",failures.length&&failures.every(y=>Number.isFinite(y.Downtime)&&num(y["Operating hours"])>0)?"MTTR "+(sum(failures,"Downtime")/failures.length).toFixed(2)+" h · MTBF "+(sum(failures,"Operating hours")/failures.length).toFixed(2)+" h":"Reliability unavailable. Record downtime and operating hours since the prior failure for each incident."))}
  if(x.type==="Budget")panel.append(E("b","Utilization "+(x["Utilization percentage"]??"—")+"%",num(x["Utilization percentage"])>=num((x["Alert thresholds"]||"75,90,100").split(",")[0])?"bad":"good"));
  if(x.type==="Estimates")panel.append(E("p",words(num(x.Amount))));
- if(x.lines?.length)panel.append(table([...lineKeys,"Balance","Value"],x.lines.map(r=>[...lineKeys,"Balance","Value"].map(k=>r[k]))));
+ if(x.lines?.length){
+  const cols=x.type==="PO"?["Item","Code","Description","Part","HSN/SAC","Unit","Quantity","Unit price","Per","Value","Received","Balance"]: [...lineKeys,"Balance","Value"];
+  panel.append(table(cols,x.lines.map(r=>cols.map(k=>k==="Unit price"?r[k]??r.Rate:k==="Per"?r[k]??1:r[k]))))
+ }
  for(let file of x.files||[]){
  const actions=row();
  if(canView(file))actions.append(btn(file.archived?"View previous version":"View file",()=>viewFile(x,file),"primary"));
