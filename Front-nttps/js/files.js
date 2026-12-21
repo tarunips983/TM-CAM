@@ -10,7 +10,8 @@ function openFiles(folder="",ids=null){
  f={};go(folder==="Others"?"Others":"Documents");chosenFolder=folder==="Others"?"":folder;selectedUpload=ids;render()
 }
 function fileHeader(h){
- if(admin&&view!=="Add files")h.append(btn("↑ Add files",()=>go("Add files"),"ink"));
+ if(admin&&["PR","PO","Estimates","Add files"].includes(view))h.append(btn("PDF import",()=>go("PDF import"),"ink"));
+ if(admin&&view!=="Add files"&&view!=="PDF import")h.append(btn("↑ Add files",()=>go("Add files"),"ink"));
  const where=filingRoutes[view];
  if(where&&!query){
   const count=live.filter(x=>inFolder(x,where)).length;

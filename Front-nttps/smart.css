@@ -222,3 +222,12 @@ dialog.writer[open]{width:98vw;height:97dvh;max-width:98vw;max-height:97dvh;back
 .file-viewer .spreadsheet .chosen-cell{box-shadow:inset 0 0 0 2px #078469;background:#e3faf4}
 @media(max-width:680px){.file-viewer[open]{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}.file-heading,.file-bar,.formula-line{padding:8px}.file-bar{flex-wrap:nowrap;overflow:auto}.file-bar>*{flex:none;white-space:nowrap}.file-heading>div:first-child{flex-basis:100%}.file-viewer>small{padding:7px 10px}}
 
+
+.pdf-symbol{background:#c74135;color:#fff;letter-spacing:1px;font-size:12px;padding:6px 10px;font-weight:750;border-radius:6px}
+.pdf-jobs{margin-top:14px;max-height:55dvh;overflow:auto;scrollbar-color:#849bb2 #eff4f9}
+.pdf-item{display:grid;grid-template-columns:minmax(0,2fr) minmax(150px,1fr) minmax(160px,1fr) auto;align-items:center;gap:14px;padding:13px 8px;border-top:1px solid #dce6ee;overflow-wrap:anywhere}
+.pdf-item small{display:block;line-height:1.5;margin-top:3px}
+.pdf-item>div:first-child small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.pdf-raw{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38dvh;overflow:auto;padding:14px;background:#f2f6fb}
+@media(max-width:750px){.pdf-item{grid-template-columns:1fr auto;gap:8px}.pdf-item>div:first-child{grid-column:1/-1}.pdf-item>div:nth-child(3){grid-row:3;grid-column:1/-1}.pdf-item .row{grid-column:2;grid-row:2}}
+

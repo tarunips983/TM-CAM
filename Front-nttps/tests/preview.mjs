@@ -16,8 +16,42 @@ try{
   if(path==="/js/config.js")return r.fulfill({contentType:"text/javascript",body:'localStorage.setItem("adminToken","mock");window.tmRequest=async path=>path.startsWith("/smart/attachment/")?new Response(window.example):Response.json(path==="/smart"?{admin:true,rows:[],name:"Test"}:[])'});
   try{await r.fulfill({body:await readFile("dist"+path),contentType:path.endsWith("js")?"text/javascript":path.endsWith("css")?"text/css":path.endsWith("html")?"text/html":"application/octet-stream"})}catch{await r.abort()}
  });
+ const cases=[
+  ["PR 7777777777.pdf",["PURCHASE REQUISITION FOR SERVICE","PR No. : 0000000801","PR Date : 01.04.2026","Estimated Value : 349.00","Name of the Work Maintenance"]],
+  ["Again.pdf",["PURCHASE REQUISITION FOR SERVICE","PR No. : 0000000801","PR Date : 01.04.2026","Estimated Value : 349.00","Name of the Work Maintenance"]],
+  ["PO.pdf",["PURCHASE ORDER","PO No. : 4500000002","PO Date : 12.04.2026","PR No. : 0000000801","Vendor : Supplier","Subject : Supply of parts","Total Order Value : 1,200.00"]],
+  ["Estimate.pdf",["DETAILED ESTIMATE","Estimate No. : SD-IV/0003","Estimate Date : 12.04.2026","Estimated Value : 1,111.00","Name of the Work : Pump maintenance"]],
+  ["Unknown.pdf",["No readable labels"]],
+  ["Renamed.pdf",["PURCHASE REQUISITION FOR MATERIAL","PR No. : 0000000999","PR Date : 02.04.2026","Estimated Value : 50.00","Name of the Work : Existing work"]]
+ ],batch=[];
+ for(const [name,lines] of cases){
+  await p.setContent(lines.map(l=>"<p>"+l+"</p>").join(""));
+  batch.push({name,mimeType:"application/pdf",buffer:await p.pdf()})
+ }
+
  await p.goto("https://desk.test/smart.html");
  await p.waitForFunction(()=>typeof admin!=="undefined"&&admin);
+ await p.evaluate(()=>{
+  const fallback=window.tmRequest;
+  window.received=[];
+  window.tmRequest=async (url,opts)=>{
+   if(url!=="/smart/pdf-register")return fallback(url,opts);
+   const data=JSON.parse(opts.body.get("record"));
+   if(!opts.body.get("file").size)throw Error("Missing PDF");
+   window.received.push(data);
+   return Response.json({result:"Saved",id:"import-"+window.received.length})
+  };
+  all=live=[{type:"PR","PR number":"0000000999",Title:"mentions 0000000801 in title",_id:"prior"}];go("PDF import")
+ });
+ await p.locator(".drop-files input[type=file]").first().setInputFiles(batch);
+ await p.getByText("Read & save new records",{exact:true}).click();
+ await p.waitForFunction(()=>document.querySelector(".file-work").innerText.includes("6 of 6 processed"));
+ await p.evaluate(()=>{
+  const counts=document.querySelector(".file-work").innerText;
+  if(received.length!==3||received[0].Ref!=="0000000801"||received[1].Ref!=="4500000002"||received[2].Ref!=="SD-IV/0003"||!counts.includes("Already exists · 2")||!counts.includes("Review · 1"))throw Error(counts);
+ });
+ console.log("Mixed PDF import verified: 3 saves, 2 exact duplicates, 1 review.");
+
  await p.evaluate(async()=>{
   window.example=letterPackage("<w:p><w:r><w:t>Testing</w:t></w:r></w:p>",false,20);
   window.startFile=async ext=>{

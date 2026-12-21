@@ -2,7 +2,7 @@
 const fs=require('node:fs')
 const path=require('node:path')
 const vm=require('node:vm')
-const code=fs.readFileSync(path.join(__dirname,'../js/files.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/desk.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/smart.js'),'utf8').split('deskStart();')[0]
+const code=fs.readFileSync(path.join(__dirname,'../js/pdf-import.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/files.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/desk.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/smart.js'),'utf8').split('deskStart();')[0]
 const setup=`
 const assert=require('node:assert/strict')
 class Element{
@@ -19,7 +19,7 @@ class Element{
  showModal(){this.open=true}
  close(){this.open=false}
 }
-let elements={};globalThis.document={createElement:t=>new Element(t),querySelector:s=>elements[s]??=new Element(s)}
+globalThis.window={addEventListener(){}};let elements={};globalThis.document={createElement:t=>new Element(t),querySelector:s=>elements[s]??=new Element(s)}
 globalThis.Option=Element;globalThis.scrollTo=()=>{};globalThis.print=()=>{};globalThis.IntersectionObserver=class{observe(){}}
 
 `
