@@ -34,7 +34,7 @@ export function attachIntake(route,db,bucket,read){
    if(error)throw error;
    if(old)return res.json({id,result:old.body.bin?"In recycle bin":"Duplicate",folder:old.body.Folder});
    const {text="",method="Name and path only"}=await inspect(file.buffer,ext);
-   const fields=classify(name,folder,text);
+   const fields=classify(name,folder,text,req.body.destination);
    const date=new Date(Date.now()+19800000).toISOString().slice(0,10);
    const key=randomUUID();
    const body={type:"Documents",Category:"File",Title:name,Date:date,Status:"Filed",Division:"","Sub-division":"","Source folder":folder,"Document type":ext.toUpperCase(),"Read method":method,Source:"Add files",...fields,files:[{key,name,size:file.size}]};

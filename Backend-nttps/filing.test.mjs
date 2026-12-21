@@ -1,6 +1,12 @@
 import {classify} from "./filing.mjs";
 import assert from "node:assert/strict";
 const tests=[
+ ["abc.pdf","","DRAWING No. A-104 Rev 02. LPBP actuator PO No. 4500000001","Drawings/LPBP actuators"],
+ ["abc.pdf","","Minutes of meeting on PR No. 1000012345","Meetings"],
+ ["abc.pdf","","Invoice No. 2026-A for PO No. 4500000001","Invoices"],
+ ["abc.pdf","","Work completion certificate for PR No. 1000012345","Certificates"],
+ ["abc.pdf","","Failure report of valve assembly","Maintenance"],
+ ["abc.pdf","","Equipment manual of vacuum pumps","Equipment/Vacuum pumps"],
  ["4500000001.pdf","","PR and PO","PO"],
  ["baerings.xlsx","","","Spares"],
  ["Appendix - EPE filters.xls","","","Equipment/Filters"],

@@ -22,6 +22,7 @@ const rules=[
  ["Equipment",/\b(?:equipment|machinery|gearbox|gratings?|deaerator|vacuum system)\b/i]
 ];
 const assets=[
+ ["LPBP actuators",/\blpbp actuators?\b/i],["HPBP actuators",/\bhpbp actuators?\b/i],
  ["UF membranes",/\b(?:uf|ultra\s?filtration)\s*(?:membranes?|system|plant)\b/i],
  ["RO membranes",/\b(?:ro|reverse osmosis)\s*(?:membranes?|system|plant)\b/i],
  ["Acid unloading tanks",/\b(?:acid unloading|hcl storage|bulk acid tank|rubber lining)\b/i],
@@ -45,7 +46,38 @@ function singleRef(text,re){
  const values=[...new Set(Array.from(text.matchAll(re),m=>m[1]))];
  return values.length===1?values[0]:""
 }
-export function classify(name,folder,text=""){
+// Standalone documents can quote a PR or PO. A reference alone does not make them an order.
+function relatedFolder(name,text){
+ const stem=name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," "),start=text.slice(0,2000);
+ if(/purchase requisition for (service|material)|office note for emergency work approval|gross\s+po\s+amount|detailed purchase order|^\s*purchase order\s*$|^PO\s*No[.: ]+\d+.*\bDT[.: ]+\d/im.test(start))return "";
+ const labels=[
+  ["Invoices",/\b(?:tax invoice|invoice\s*(?:number|no\.?|#)|commercial invoice|bill no\.?)\b/i],
+  ["Temporary Advances",/\b(?:temp(?:orary)?\.?\s*adv(?:ance)?s?|imprest)\b/i],
+  ["Meetings",/\b(?:minutes of (?:the )?meeting|mom|action taken report)\b/i],
+  ["Certificates",/\b(?:(?:work completion|service|test|inspection|fitness|warranty) certificates?|service entry sheet)\b/i],
+  ["Drawings",/\b(?:drawing|drg|dwg)\s*(?:number|no\b|title|#)|\bgeneral arrangement drawing\b|\bP\s*&\s*ID\b/i],
+  ["WO",/\bwork order\s*(?:no\b|number|#)/i],
+  ["AMC",/\bannual maintenance contract\b/i],
+  ["Maintenance",/\b(?:breakdown report|failure report|maintenance report|maintenance schedule|root cause analysis)\b/i],
+  ["Budget",/\b(?:budget proposal|budget consumption|capital budget)\b/i],
+  ["Indents",/\b(?:material indent|material justification|indent no\b)/i],
+  ["Equipment",/\b(?:equipment manual|operation and maintenance manual|technical data sheet)\b/i],
+  ["Spares",/\b(?:critical spares|spares list|stock statement|stock report)\b/i],
+  ["Tenders",/\b(?:notice inviting tender|quotation no\b|request for quotation|comparative statement)\b/i],
+  ["Correspondence",/\b(?:office memorandum|covering letter|circular no\b|reminder letter)\b/i]
+ ];
+ const titled=labels.find(([,re])=>re.test(stem));
+ if(titled)return titled[0];
+ if(/\b(?:drawings?|drgs?|dwgs?|schematic|blueprint)\b/i.test(stem))return "Drawings";
+ if(/\b(?:invoices?|bills?)\b/i.test(stem))return "Invoices";
+ const heading=labels.find(([,re])=>re.test(start));
+ if(heading)return heading[0];
+ if(/\b(?:dwg|drg|drawing)\s*(?:no\b|number|title|#)/i.test(text)&&/\b(?:scale|rev(?:ision)?|sheet no|drawn by)\b/i.test(text))return "Drawings";
+ return ""
+}
+
+
+export function classify(name,folder,text="",hint=""){
  const stem=clean(name.replace(/\.[^.]+$/,"")),parents=folder.split("/").reverse().map(clean),body=clean(text.slice(0,60000)),lead=body.slice(0,450);
  const parts=[stem,...parents,body],full=parts.join(" ");
  const sensitive=/\b(?:e sr|esr|service books?|pay slips?|salary|staff|employees?|aadhaar|aadhar|pan card|cl s|leave|el applications?|joining|relieving|medical|personnel|personal|bank account|passwords?)\b/i.test([stem,...parents,lead].join(" "));
@@ -110,6 +142,12 @@ export function classify(name,folder,text=""){
  if(category==="PO"&&!po&&/^\d{6,14}$/.test(stem))po=stem;
  if(exact&&!restricted){category=exact;reason="Specific document title · "+category}
  if(!restricted&&(/^(?:dwg|dxf)$/i.test(name.split(".").pop())||/\b(?:drawings?|drgs?|dwgs?)\b/i.test(stem))){category="Drawings";reason="Engineering drawing title or format"}
+ const target=relatedFolder(name,text);
+ const allowed=new Set([...rules.map(([key])=>key),"Others"]);
+ if(!restricted&&!sensitive&&(target||allowed.has(hint))){
+  category=allowed.has(hint)?hint:target;
+  reason="Document heading or title · "+category
+ }
  const eq=sensitive?"":equipment;
  const folderName=category+((category==="Equipment"||category==="Drawings")&&eq?"/"+eq:"");
  return {Folder:folderName,Equipment:eq,"PR number":sensitive?"":pr,"PO number":sensitive?"":po,Tags:[category,eq].filter(Boolean).join(", "),"Filed by":reason}
