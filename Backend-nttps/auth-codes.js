@@ -2,8 +2,11 @@ import { createHmac, randomInt } from "node:crypto";
 import nodemailer from "nodemailer";
 
 export function registerCodeRoutes(app, db, { normalizeEmail, isStrongPassword, passwordResetRateLimit, bcrypt, secret }) {
-  const invitation = () => process.env.REGISTRATION_INVITE_CODE || createHmac("sha256",secret).update("staff-invite:"+new Date().toISOString().slice(0,10)).digest("hex").slice(0,20);
-  app.get("/staff-invitation",(req,res) => req.user?.role === "admin" ? res.json({code:invitation()}) : res.sendStatus(403));
+  const allowed=async email=>{
+    const {data,error}=await db.from("tmcam_smart_current").select("id,version,body").eq("body->>type","Access").eq("body->>Email",email);
+    if(error)throw error;
+    return data.filter(x=>!x.body.bin&&x.body.Status==="Active"&&x.body.Division).map(x=>x.id+"@"+x.version).sort().join("|");
+  };
   const digest = (email,purpose,otp) => createHmac("sha256",secret).update(JSON.stringify([email,purpose,otp])).digest("hex");
   async function deliver(email, otp, purpose) {
     const subject = purpose === "register" ? "TM&CAM registration code" : "TM&CAM password reset code";
@@ -30,19 +33,15 @@ export function registerCodeRoutes(app, db, { normalizeEmail, isStrongPassword, 
     app.post(sendPath,passwordResetRateLimit,async (req,res) => {
       const email = normalizeEmail(req.body.email);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({message:"Enter a valid email address."});
-      if (purpose === "register") {
-        if (!isStrongPassword(req.body.password) || req.body.inviteCode !== invitation())
-          return res.status(400).json({message:"Check the invitation code and password requirements."});
-      }
       try {
         const {data:user,error} = await db.from("users").select("id").eq("email",email).maybeSingle();
         if (error) throw error;
-        if (purpose === "register" && user) return res.status(409).json({message:"This email is already registered."});
-        if (purpose === "register" || user) {
+        const grant=purpose==="register"?await allowed(email):"";
+        if (purpose==="register" ? !!grant&&!user : !!user) {
           const otp = String(randomInt(100000,1000000));
-          const fingerprint = digest(email,purpose,otp);
+          const fingerprint = digest(email,purpose+grant,otp);
           const {error:saveError} = await db.from("tmcam_codes").upsert({email,purpose,digest:fingerprint,
-            password_hash:purpose === "register" ? await bcrypt.hash(req.body.password,12) : null,
+            password_hash:null,
             expires_at:new Date(Date.now()+600000).toISOString(),attempts:0},{onConflict:"email,purpose"});
           if (saveError) throw saveError;
           try { await deliver(email,otp,purpose); }
@@ -51,16 +50,18 @@ export function registerCodeRoutes(app, db, { normalizeEmail, isStrongPassword, 
             throw error;
           }
         }
-        res.json({message:purpose === "reset" ? "If the email is registered, a code has been sent." : "Verification code sent."});
+        res.json({message:purpose === "reset" ? "If the email is registered, a code has been sent." : "If this email has new access, a code has been sent. Existing members can sign in or reset their password."});
       } catch { res.status(503).json({message:"Email verification is temporarily unavailable. Contact the portal administrator."}); }
     });
     app.post(verifyPath,passwordResetRateLimit,async (req,res) => {
       const email = normalizeEmail(req.body.email);
-      if (!/^\d{6}$/.test(req.body.otp || "") || (purpose === "reset" && !isStrongPassword(req.body.newPassword)))
+      if (!/^\d{6}$/.test(req.body.otp || "") || !isStrongPassword(req.body.newPassword) || Buffer.byteLength(req.body.newPassword)>72)
         return res.status(400).json({message:"Check the code and password requirements."});
       try {
-        const {data,error} = await db.rpc("tmcam_finish_code",{p_email:email,p_purpose:purpose,p_digest:digest(email,purpose,String(req.body.otp)),
-          p_new_hash:purpose === "reset" ? await bcrypt.hash(req.body.newPassword,12) : null});
+        const grant=purpose==="register"?await allowed(email):"";
+        if(purpose==="register"&&!grant)return res.status(400).json({message:"Invalid or expired code. Request a new code if needed."});
+        const {data,error} = await db.rpc("tmcam_finish_code",{p_email:email,p_purpose:purpose,p_digest:digest(email,purpose+grant,String(req.body.otp)),
+          p_new_hash:await bcrypt.hash(req.body.newPassword,12)});
         if (error) throw error;
         if (!data) return res.status(400).json({message:"Invalid or expired code. Request a new code if needed."});
         res.json({message:purpose === "reset" ? "Password updated." : "Registration complete."});

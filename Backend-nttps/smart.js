@@ -10,12 +10,13 @@ export function smartOffice(app,db){
  const history=()=>db.from("tmcam_smart_versions").select("*");
  const route=(method,path,fn)=>app[method]("/smart"+path,async(req,res)=>{
   try{
-   const admin=req.user.role==="admin";
-   if(!admin&&method!=="get")return res.sendStatus(403);
+   const admin=req.user.role==="admin"&&req.isOwner===true;
+   if(!admin&&method!=="get"&&path!=="/plan")return res.sendStatus(403);
    let allowed=[];
    if(!admin){
     const {data,error}=await current().eq("body->>type","Access").eq("body->>Email",req.user.email.toLowerCase());
     if(error)throw error;
+    req.noteDivisions=data.filter(x=>!x.body.bin&&x.body.Status==="Active"&&x.body.Notes==="Edit").map(x=>x.body.Division).filter(Boolean);
     allowed=data.filter(x=>!x.body.bin&&x.body.Status==="Active").map(x=>x.body.Division).filter(Boolean);
     if(!allowed.length)return res.status(403).json({message:"Ask your administrator for division access."});
    }
@@ -31,7 +32,34 @@ export function smartOffice(app,db){
    rows.push(...data.filter(x=>admin||!x.body.bin).map(x=>admin?x:{id:x.id,body:x.body,version:x.version,changed:x.changed}));
    if(data.length<250)break;
   }
-  res.json({rows,admin,allowed,name:req.user.name});
+  res.json({rows,admin,owner:admin,smartOnly:!!req.user.smartOnly,allowed,noteDivisions:req.noteDivisions||[],name:req.user.name});
+ });
+ route("get","/members",async(req,res,admin)=>{
+  if(!admin)return res.sendStatus(403);
+  const {data,error}=await db.from("users").select("email,smart_only").neq("role","admin").order("email");
+  if(error)throw error;
+  res.json(data)
+ });
+ route("post","/plan",async(req,res,admin)=>{
+  const {id,version,body:b}=req.body;
+  if(!/^plan-[0-9a-f-]{36}$/.test(id)||!Number.isInteger(version)||version<0||!b?.Title?.trim()||!b.Division||!["Planned","In progress","Completed"].includes(b.Status))return res.sendStatus(400);
+  if(!admin&&!req.noteDivisions.includes(b.Division))return res.sendStatus(403);
+  if(version){
+   const {data,error}=await current().eq("id",id).maybeSingle();
+   if(error)throw error;
+   if(!data||data.body.type!=="Notes"||data.body.bin||(!admin&&data.body.Division!==b.Division))return res.sendStatus(403)
+  }
+  const fields={type:"Notes"};
+  for(const k of ["Title","Division","Owner","Status","Due date","Priority","Remarks","PR number","PO number","Date"]){
+   if(typeof b[k]!=="string"||b[k].length>(k==="Remarks"?12000:300))return res.sendStatus(400);
+   fields[k]=b[k].trim()
+  }
+  if(!Array.isArray(b.steps)||b.steps.length>100||b.steps.some(s=>typeof s.text!=="string"||s.text.length>500))return res.sendStatus(400);
+  fields.steps=b.steps.map(s=>({text:s.text.trim(),done:s.done===true}));
+  if(fields.Status==="Completed"&&fields.steps.some(s=>!s.done))return res.status(400).json({message:"Complete every checklist item first."});
+  const {error}=await db.rpc("tmcam_save_batch",{entries:[{id,version,body:fields}],editor:req.user.email});
+  if(error)return res.status(409).json({message:"This plan could not be saved. Refresh to check for newer changes."});
+  res.json({id})
  });
  route("post","",async(req,res)=>{
   const entries=req.body;
@@ -116,5 +144,3 @@ function checkZip(buffer) {
     });
   });
 }
-
-

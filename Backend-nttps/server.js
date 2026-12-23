@@ -285,10 +285,17 @@ app.use((req,res,next) => {
   if (publicRoutes.has(req.path) && req.method === "POST") return next();
   authenticateToken(req,res,async () => {
     res.set("Cache-Control","private, no-store");
+    if (req.user.smartOnly && !/^\/smart(?:\/|$)/.test(req.path))return res.status(403).json({message:"Use Smart Office for this account."});
     if (req.user.role === "admin") {
       const {data,error} = await supabase.from("users").select("role").eq("id",req.user.id).eq("email",req.user.email).maybeSingle();
       if (error) return res.status(503).json({message:"Account service is temporarily unavailable."});
       if (data?.role !== "admin") return res.status(401).json({message:"Session expired. Sign in again."});
+    }
+    if(req.user.role==="admin"){
+      const {data:owner,error}=await supabase.from("tmcam_owner").select("account_id").eq("account_id",req.user.id).eq("email",req.user.email).maybeSingle();
+      if(error)return res.status(503).json({message:"Account service is temporarily unavailable."});
+      if(!owner)return res.status(403).json({message:"Only the workspace owner can administer this workspace."});
+      req.isOwner=true;
     }
     const editingRegister = /^\/(records|estimates|workflow|work-actions|upload|cl|daily-progress|excel-register)(\/|$)/.test(req.path);
     if (editingRegister && !["GET","HEAD"].includes(req.method) && req.user.role !== "admin")
@@ -1111,6 +1118,13 @@ app.post("/login", loginRateLimit, async (req, res) => {
       return res.status(401).json({ message: "Invalid email or password." });
     }
 
+    let workspace=user.role==="admin";
+    if(!workspace){
+      const {data:grants,error:accessError}=await supabase.from("tmcam_smart_current").select("body").eq("body->>type","Access").eq("body->>Email",email);
+      if(accessError)return res.status(503).json({message:"Account service is temporarily unavailable."});
+      workspace=grants.some(r=>!r.body.bin&&r.body.Status==="Active"&&r.body.Division);
+      if(user.smart_only&&!workspace)return res.status(403).json({message:"Contact the owner for Smart Office access."});
+    }
     clearLoginAttempts(req);
 
     // 3. Create a short-lived JWT token.
@@ -1119,6 +1133,7 @@ app.post("/login", loginRateLimit, async (req, res) => {
     id: user.id,
     email: user.email,
     name: user.name || user.username || user.email,
+    smartOnly:!!user.smart_only,
     role: user.role || "user"
   },
   JWT_SECRET,
@@ -1127,7 +1142,7 @@ app.post("/login", loginRateLimit, async (req, res) => {
 
     // 4. Send token back to frontend ✅
     return res.json({
-      message: "Login successful",
+      message: "Login successful", workspace, smartOnly:!!user.smart_only,
       name: user.name || user.email, role: user.role || "viewer",
       token,
     });
@@ -2791,114 +2806,3 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`✅ Server running on port ${PORT}`);
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
