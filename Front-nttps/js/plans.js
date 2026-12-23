@@ -10,6 +10,29 @@ const plans=(()=>{
   const classic=$("header a");if(classic)classic.hidden=!!s.smartOnly;
   if(owner&&location.hash==="#access"){history.replaceState(null,"",location.pathname);view="Access"}
  }
+ function linkButton(email){
+  const create=btn("Setup link",async()=>{
+   if(!owner||create.disabled)return;
+   create.disabled=true;
+   try{
+    const {token,expires}=await post("/member-link",{email});
+    if(!create.isConnected||!token)return;
+    const url=new URL("/login.html",location.origin);url.hash="setup="+token;
+    const field=input(url.href);field.readOnly=true;field.setAttribute("aria-label","Private setup link");
+    field.onclick=()=>field.select();
+    const copy=btn("Copy private link",async()=>{
+     try{await navigator.clipboard.writeText(url.href);copy.textContent="Copied"}catch{field.focus();field.select();notify("Select Copy to share the link privately.")}
+    },"primary");
+    const cancel=btn("Invalidate link",async()=>{
+     try{await post("/member-link",{email,cancel:true});dialog.close();notify("Setup link cancelled")}catch(e){notify(e.message)}
+    });
+    const panel=modal("Set password · "+email,E("p","Give this link privately to the person you approved. They enter this email, a new password and its confirmation. No email code is needed."),
+     E("p","This link works once, until "+new Date(expires).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+". Creating another link or changing access invalidates it. Anyone with this link and the email can set the member’s Smart Office password.","bad"),
+     label("Private link",field),row(copy,cancel));
+    dialog.addEventListener("close",()=>{field.value="";if(panel.contains(field))panel.replaceChildren()},{once:true})
+   }catch(e){notify(e.message)}finally{create.disabled=false}
+  });return create
+ }
  function grant(x={}){
   if(!owner)return;
   const mail=input(x.Email||"","email"),division=select(divisions(),x.Division||"TM&CAM"),rights=select(["View only","Edit notes"],x.Notes==="Edit"?"Edit notes":"View only");
@@ -25,21 +48,20 @@ const plans=(()=>{
   },"primary");
   modal(x._id?"Manage division access":"Add user",box("fields",label("Approved email",mail),label("Division",division),label("Permissions",rights)),
    E("p","Members can read all Smart Office records and attachments in the selected division. Edit notes also allows shared plans and checklists. Only you can manage access."),
-   E("p","New members choose First time? Set password on the sign-in page. Their verification code is sent when they request it. Existing users keep their password."),
-   row(commit,...(x._id&&x.Status==="Active"?[btn("Revoke division access",()=>{if(confirm("Remove access to "+x.Division+" for "+x.Email+"?"))save([{...x,Status:"Inactive"}])},"bad")]:[])));
+   E("p","After granting access, choose Setup link beside this member. Their private link lets them set a Smart Office password without an email code. Classic passwords stay unchanged."),
+   row(commit,...(x._id&&x.Status==="Active"?[linkButton(x.Email),btn("Revoke division access",()=>{if(confirm("Remove access to "+x.Division+" for "+x.Email+"?"))save([{...x,Status:"Inactive"}])},"bad")]:[])));
  }
  function users(){
   if(!owner)return;
   const search=input("","search"),list=box("member-list"),hint=E("small","Loading account status…");
   search.placeholder="Find a member or division";search.setAttribute("aria-label","Find a member");
-  const copy=btn("Copy setup link",async()=>{const url=new URL("login.html#join",location.href).href;try{await navigator.clipboard.writeText(url);notify("Setup link copied")}catch{prompt("Copy setup link",url)}});
-  content.append(box("panel member-panel",row(box("push",E("div","OWNER ONLY","cap"),E("h2","User access")),copy,btn("+ Add user",()=>grant(),"primary")),E("p","Approve each email for a division. Revoking a division leaves other grants and existing Classic accounts unchanged."),row(search,hint),list));
+  content.append(box("panel member-panel",row(box("push",E("div","OWNER ONLY","cap"),E("h2","User access")),btn("+ Add user",()=>grant(),"primary")),E("p","Grant access, then share the member’s single-use Setup link privately. No email code is needed. Links expire after 30 minutes. Existing Classic accounts stay unchanged."),row(search,hint),list));
   function paint(){
    const entries=live.filter(y=>y.type==="Access").filter(x=>norm([x.Email,x.Division].join(" ")).includes(norm(search.value)));
    list.replaceChildren();
    for(const x of entries){
     const account=members?.find(m=>m.email===x.Email),active=x.Status==="Active";
-    list.append(box("member-row",box("",E("b",x.Email),E("small",x.Division+" · "+(x.Notes==="Edit"?"Edit notes":"View only"))),E("span",!active?"Inactive":!members?"Active":account?"Registered":"Awaiting setup","pill "+(active&&account?"done":"")),btn(active?"Manage":"Restore access",()=>grant(x))))
+    list.append(box("member-row",box("",E("b",x.Email),E("small",x.Division+" · "+(x.Notes==="Edit"?"Edit notes":"View only"))),E("span",!active?"Inactive":!members?"Active":account?.setup?"Password set":account?"Classic account":"Awaiting setup","pill "+(active&&account?"done":"")),...(active?[linkButton(x.Email)]:[]),btn(active?"Manage":"Restore access",()=>grant(x))))
    }
    if(!entries.length)list.append(E("p","No matching access grants."))
   }

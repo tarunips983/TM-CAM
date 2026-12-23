@@ -32,19 +32,25 @@ try{
   if(target!=="index.html")throw Error("Invalid return path accepted");
   if(form.elements.code.disabled!==true||form.elements.confirmPassword.disabled!==true)throw Error("Inactive inputs enabled");
   document.querySelector("#register").click();
-  if(form.elements.invite||!form.elements.password.disabled||!form.elements.code.disabled)throw Error("Invitation flow failed");
-  document.querySelector("#back").click();document.querySelector("#reset").click();
+  if(!document.querySelector("#status").textContent.includes("Setup link")||!form.elements.code.disabled)throw Error("Invitation flow failed");
+  document.querySelector("#reset").click();
   if(!form.elements.password.disabled||!form.elements.code.disabled)throw Error("Reset page state failed");
  });
+ await p.goto("https://desk.test/login.html#setup="+"x".repeat(43));
  await p.evaluate(async()=>{
+  if(location.hash||mode!=="setup"||fields.password.disabled||fields.confirmPassword.disabled||!fields.code.disabled||!get("codeLabel").hidden||!get("resend").hidden)throw Error("Unexpected setup fields");
+  let saved=false;
   window.fetch=async(url,options)=>{
    const payload=JSON.parse(options.body);
-   if(url.endsWith("send-otp")&&Object.keys(payload).join()!=="email")throw Error("Unexpected sign-up fields");
-   return Response.json({message:"Test sent"})
+   if(!url.endsWith("/member-setup")||"otp" in payload||payload.token!=="x".repeat(43)||payload.confirmPassword!==payload.newPassword)throw Error("Wrong setup endpoint");
+   saved=true;return Response.json({message:"Test saved"})
   };
-  change("register");fields.email.value="person@example.invalid";await submit();
-  if(!sent||fields.password.disabled||fields.confirmPassword.disabled||fields.code.disabled)throw Error("Account setup failed");
+  fields.email.value="person@example.invalid";fields.password.value=crypto.randomUUID()+"aZ!7";
+  await submit();if(saved)throw Error("Mismatch accepted");
+  fields.confirmPassword.value=fields.password.value;await submit();
+  if(!saved||mode!=="login"||setupToken||fields.password.value||fields.confirmPassword.value)throw Error("Account setup failed")
  });
+ console.log("Private setup passed on phone, no verification code or email request.");
  const reports=await readFile("dist/reports.html","utf8");
  if(/fake-username|fake-password|passwordInput|type=["']password|verifyPassword\(/i.test(reports))throw Error("Unexpected credential fields in reports");
  await p.setViewportSize({width:1280,height:820});
@@ -171,6 +177,7 @@ try{
   window.testRows=[];
   window.tmRequest=async(path,opts)=>{
    if(path==="/smart/members")return Response.json([]);
+   if(path==="/smart/member-link")return Response.json({token:"x".repeat(43),expires:new Date(Date.now()+1800000).toISOString()});
    if(opts?.method==="POST"){
     const obj=JSON.parse(opts.body),e=Array.isArray(obj)?obj[0]:obj;
     testRows=testRows.filter(r=>r.id!==e.id);testRows.push({...e,version:e.version+1});
@@ -185,6 +192,10 @@ try{
  await p.getByLabel("Approved email").fill("test@example.invalid");
  await p.getByText("Grant access",{exact:true}).click();
  await waitForState(()=>!busy&&window.testRows[0]?.body.Status==="Active");
+ await p.locator(".member-row").getByText("Setup link",{exact:true}).click();
+ const privateURL=await p.locator("dialog[open] input[readonly]").inputValue();
+ if(privateURL!=="https://desk.test/login.html#setup="+"x".repeat(43))throw Error("Invalid member setup URL");
+ await p.locator("dialog[open]").getByText("Close",{exact:true}).click();
  await p.getByText("Manage",{exact:true}).click();
  await p.evaluate(()=>window.confirm=()=>true);
  await p.getByText("Revoke division access",{exact:true}).click();
