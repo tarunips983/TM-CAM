@@ -12,11 +12,11 @@ const plans=(()=>{
  }
  function linkButton(email){
   const create=btn("Setup link",async()=>{
-   if(!owner||create.disabled)return;
+   if(!owner||create.disabled||busy)return;
    create.disabled=true;
    try{
     const {token,expires}=await post("/member-link",{email});
-    if(!create.isConnected||!token)return;
+    if(view!=="Access"||!owner||!token)return;
     const url=new URL("/login.html",location.origin);url.hash="setup="+token;
     const field=input(url.href);field.readOnly=true;field.setAttribute("aria-label","Private setup link");
     field.onclick=()=>field.select();
@@ -33,41 +33,128 @@ const plans=(()=>{
    }catch(e){notify(e.message)}finally{create.disabled=false}
   });return create
  }
+ const accessRoles=[
+  {id:"View",name:"View only",detail:"Read division records, attachments and shared plans."},
+  {id:"Edit",name:"Edit notes",detail:"Also create and update division plans, tasks and checklists in Notes."}
+ ];
+ const roleOf=x=>accessRoles.find(r=>r.id===x.Notes)||accessRoles[0];
+ const grantRows=()=>live.filter(y=>y.type==="Access");
+ const isActive=x=>x.Status==="Active";
+ const stamp=v=>v?new Date(v).toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Asia/Kolkata"}):"";
+ let accessFilter="",accessSearch="",accessDivision="",confirmed=null;
+ function audit(x){
+  const records=box("access-audit",E("small","Loading history…"));
+  modal("Access history",E("b",x.Email),E("small",x.Division+" · Times in IST"),records,btn("Manage",()=>grant(x)));
+  smart("/history/"+encodeURIComponent(x._id)).then(rows=>{
+   if(!records.isConnected)return;
+   records.replaceChildren(...rows.map(r=>box("audit-row",E("b","v"+r.version),box("",E("b",r.body.bin?"Removed":isActive(r.body)?roleOf(r.body).name:"Revoked"),E("small",r.actor)),E("small",stamp(r.changed)))))
+  }).catch(()=>records.replaceChildren(E("p","Unable to load history. Close and try again.","bad")))
+ }
  function grant(x={}){
-  if(!owner)return;
-  const mail=input(x.Email||"","email"),division=select(divisions(),x.Division||"TM&CAM"),rights=select(["View only","Edit notes"],x.Notes==="Edit"?"Edit notes":"View only");
-  mail.required=true;mail.maxLength=254;mail.readOnly=division.disabled=!!x._id;
-  const commit=btn(x._id?"Save access":"Grant access",async()=>{
-   const email=norm(mail.value);
-   if(!mail.reportValidity()||!email.includes(".")||!division.value)return notify("Enter a valid email and division.");
-   const prior=live.find(y=>y.type==="Access"&&norm(y.Email)===email&&y.Division===division.value);
-   if(!x._id&&prior?.Status==="Active")return notify("Already active. Use Manage to change permissions.");
-   const body={...(prior||x),type:"Access",Email:email,Division:division.value,Status:"Active",Notes:rights.value==="Edit"?"Edit":"View"};
-   if(!body._id)body._id="access-"+crypto.randomUUID();
-   commit.disabled=true;try{await save([body])}finally{commit.disabled=false}
-  },"primary");
-  modal(x._id?"Manage division access":"Add user",box("fields",label("Approved email",mail),label("Division",division),label("Permissions",rights)),
-   E("p","Members can read all Smart Office records and attachments in the selected division. Edit notes also allows shared plans and checklists. Only you can manage access."),
-   E("p","After granting access, choose Setup link beside this member. Their private link lets them set a Smart Office password without an email code. Classic passwords stay unchanged."),
-   row(commit,...(x._id&&x.Status==="Active"?[linkButton(x.Email),btn("Revoke division access",()=>{if(confirm("Remove access to "+x.Division+" for "+x.Email+"?"))save([{...x,Status:"Inactive"}])},"bad")]:[])));
+  if(!owner||!admin)return;
+  const editing=!!x._id,active=editing&&isActive(x),mail=input(x.Email||"","email"),division=select(divisions(),x.Division||accessDivision||"TM&CAM");
+  mail.required=true;mail.maxLength=254;mail.readOnly=division.disabled=editing;
+  mail.placeholder="name@example.com";mail.autocomplete="off";
+  const options=E("fieldset",null,"access-options"),message=E("p","","access-error"),actions=box("access-actions");
+  message.setAttribute("role","alert");options.append(E("legend","Division permission"));
+  const radios=accessRoles.map(r=>{
+   const radio=input(r.id,"radio");radio.name="grant-rights";radio.checked=roleOf(x).id===r.id;radio.setAttribute("aria-label",r.name);
+   const card=E("label");card.append(radio,box("",E("b",r.name),E("small",r.detail)));options.append(card);return radio
+  });
+  const selected=()=>radios.find(r=>r.checked)?.value;
+  const fail=msg=>{message.textContent=msg};
+  function update(){
+   commit.disabled=busy||active&&selected()===x.Notes;
+   if(active)commit.title=commit.disabled?"Choose a different permission to save a change.":"";
+   message.textContent=""
+  }
+  async function persist(revoke){
+   if(busy||!admin||!owner)return;
+   const email=norm(mail.value),right=selected();
+   if(!mail.reportValidity()||!email.includes(".")||!division.value||!right)return fail("Choose a valid email, division and permission.");
+   const previous=grantRows().find(y=>norm(y.Email)===email&&y.Division===division.value);
+   if(!editing&&previous){
+    fail(isActive(previous)?"This member already has access.":"A revoked grant already exists.");
+    message.append(" ",btn(isActive(previous)?"Manage existing grant":"Review and restore",()=>grant(previous),"plain"));return
+   }
+   if(editing&&(!previous||previous._id!==x._id||previous._v!==x._v))return fail("Access has changed. Refresh before editing.");
+   if(revoke&&!confirm("Revoke "+division.value+" access for "+email+"? Other divisions remain unchanged."))return;
+   const record={...x,_id:x._id||"access-"+crypto.randomUUID(),type:"Access",Email:email,Division:division.value,Status:revoke?"Inactive":"Active",Notes:revoke?roleOf(x).id:right};
+   const submitted=entry(record);
+   busy=true;commit.disabled=true;revokeBtn.disabled=true;options.disabled=true;mail.disabled=division.disabled=true;
+   message.textContent="Saving and checking permissions…";
+   let written=false;
+   try{
+    await post("",[submitted]);written=true;
+    const rows=await smart("/history/"+encodeURIComponent(record._id));
+    const latest=rows[0],b=latest?.body;
+    if(!b||latest.version!==submitted.version+1||b.type!=="Access"||b.bin||b.Email!==email||b.Division!==record.Division||b.Status!==record.Status||b.Notes!==record.Notes){
+     throw Error("The latest permission differs from your selection. Refresh and review the current grant.")
+    }
+    const saved=unpack(latest);
+    all=[saved,...all.filter(y=>y._id!==saved._id)];live=all.filter(y=>!y.bin);
+    confirmed={id:saved._id,version:saved._v};
+    accessFilter=accessSearch=accessDivision="";
+    if(options.isConnected&&dialog.open)dialog.close();
+    render();notify((revoke?"Access revoked":roleOf(saved).name+" saved")+" · "+email+" · "+saved.Division)
+   }catch(e){
+    const msg=written?"Could not confirm the saved permission. Refresh to check before retrying.":e.message;
+    if(options.isConnected&&dialog.open)fail(msg);else notify(msg)
+   }finally{
+    busy=false;options.disabled=false;mail.disabled=false;division.disabled=editing;
+    commit.disabled=written||active&&selected()===x.Notes;revokeBtn.disabled=written
+   }
+  }
+  const commit=btn(!editing?"Grant access":active?"Save access":"Restore access",()=>persist(false),"primary");
+  const revokeBtn=btn("Revoke division access",()=>persist(true),"danger-action");
+  for(const r of radios)r.onchange=update;
+  update();
+  if(active)actions.append(revokeBtn);
+  actions.append(btn("Cancel",()=>dialog.close()),commit);
+  const card=box("access-editor",box("access-ident",label("Approved email",mail),label("Division",division)),options,
+   E("small",editing?"Changing a grant invalidates unused setup links. Existing passwords stay unchanged.":"After saving, share a private setup link with the approved member."),
+   message,actions);
+  modal(!editing?"Add user":active?"Manage access":"Restore division access",card);
+  if(!editing)mail.focus()
  }
  function users(){
-  if(!owner)return;
-  const search=input("","search"),list=box("member-list"),hint=E("small","Loading account status…");
-  search.placeholder="Find a member or division";search.setAttribute("aria-label","Find a member");
-  content.append(box("panel member-panel",row(box("push",E("div","OWNER ONLY","cap"),E("h2","User access")),btn("+ Add user",()=>grant(),"primary")),E("p","Grant access, then share the member’s single-use Setup link privately. No email code is needed. Links expire after 30 minutes. Existing Classic accounts stay unchanged."),row(search,hint),list));
+  if(!owner||!admin)return;
+  const grants=grantRows(),search=input(accessSearch,"search"),list=box("access-list"),status=E("small"),summary=box("access-stats"),division=opt(uniq(grants.map(x=>x.Division)).sort(),accessDivision,"All divisions");
+  search.placeholder="Search email or division";search.setAttribute("aria-label","Find a member");
+  division.setAttribute("aria-label","Filter by division");
+  const clear=btn("Reset",()=>{accessSearch=accessFilter=accessDivision=search.value=division.value="";paint()});
+  const intro=box("access-intro",box("",E("b","Division access"),E("small","Manage one permission per email and division. Register changes and account management stay with the owner.")),btn("+ Add user",()=>grant(),"primary"));
+  const panel=box("access-panel",intro,summary,box("access-tools",search,division,clear),status,list);
+  content.append(panel);
+  let failed=false;
   function paint(){
-   const entries=live.filter(y=>y.type==="Access").filter(x=>norm([x.Email,x.Division].join(" ")).includes(norm(search.value)));
+   const local=grants.filter(x=>(!accessDivision||x.Division===accessDivision)&&norm(x.Email+" "+x.Division).includes(norm(accessSearch)));
+   const filters=[["","All grants",()=>true],["Edit","Edit notes",x=>isActive(x)&&roleOf(x).id==="Edit"],["View","View only",x=>isActive(x)&&roleOf(x).id==="View"],["Off","Revoked",x=>!isActive(x)]];
+   summary.replaceChildren();
+   for(const [id,title,test] of filters){
+    const b=btn(title,()=>{accessFilter=id;paint()},accessFilter===id?"chosen":"");
+    b.setAttribute("aria-pressed",String(accessFilter===id));b.append(E("b",local.filter(test).length));summary.append(b)
+   }
+   const entries=local.filter(filters.find(([key])=>key===accessFilter)[2]).sort((a,b)=>Number(isActive(b))-Number(isActive(a))||String(a.Email).localeCompare(String(b.Email)));
+   status.textContent=entries.length+" of "+grants.length+" grants · "+(failed?"Account status unavailable. Refresh to retry.":members?"Setup links expire after 30 minutes.":"Checking account status…");
    list.replaceChildren();
    for(const x of entries){
-    const account=members?.find(m=>m.email===x.Email),active=x.Status==="Active";
-    list.append(box("member-row",box("",E("b",x.Email),E("small",x.Division+" · "+(x.Notes==="Edit"?"Edit notes":"View only"))),E("span",!active?"Inactive":!members?"Active":account?.setup?"Password set":account?"Classic account":"Awaiting setup","pill "+(active&&account?"done":"")),...(active?[linkButton(x.Email)]:[]),btn(active?"Manage":"Restore access",()=>grant(x))))
+    const account=members?.find(m=>norm(m.email)===norm(x.Email)),active=isActive(x),role=roleOf(x),checked=confirmed?.id===x._id&&confirmed.version===x._v;
+    const avatar=E("span",String(x.Email||"?").slice(0,2).toUpperCase(),"access-avatar");
+    avatar.setAttribute("aria-hidden","true");
+    const identity=box("member-id",avatar,box("",E("b",x.Email),E("small",x.Division)));
+    const badge=E("span",active?role.name:"Revoked","access-role "+(active?role.id:"Off"));
+    const accountText=!members?failed?"Unavailable":"Checking…":account?.setup?"Password set":account?"Classic account":"Awaiting setup";
+    const accountInfo=box("member-account",E("b",accountText),E("small",(checked?"Verified · ":"")+stamp(x._at)));
+    const tools=box("access-tools-small",btn("History",()=>audit(x),"plain"),...(active?[linkButton(x.Email)]:[]),btn(active?"Manage":"Restore access",()=>grant(x),"manage-access"));
+    list.append(box("member-row"+(checked?" access-verified":""),identity,badge,accountInfo,tools))
    }
-   if(!entries.length)list.append(E("p","No matching access grants."))
+   if(!entries.length)list.append(box("access-empty",E("b",grants.length?"No matches":"No division grants yet"),E("small",grants.length?"Reset the filters to see everyone.":"Choose Add user to approve an email.")))
   }
-  search.oninput=paint;paint();
-  smart("/members").then(rows=>{if(!list.isConnected)return;members=rows;hint.textContent=live.filter(y=>y.type==="Access"&&y.Status==="Active").length+" active division grants";paint()}).catch(()=>{hint.textContent="Account status unavailable. Refresh to retry."})
+  search.oninput=()=>{accessSearch=search.value;paint()};division.onchange=()=>{accessDivision=division.value;paint()};paint();
+  smart("/members").then(rows=>{if(!list.isConnected)return;members=rows;paint()}).catch(()=>{if(list.isConnected){failed=true;members=null;paint()}})
  }
+
  async function storePlan(x){
   if(busy)return;
   busy=true;
@@ -115,10 +202,13 @@ const plans=(()=>{
   const search=input(deskTerm,"search"),filter=opt(divisions(),f.Division||"","All divisions"),scope=opt(["Overdue","Due today","High priority"],deskFilter,"All plans"),lanes=box("plan-lanes"),counter=E("small");
   search.placeholder="Search notes, PR, PO or person";search.setAttribute("aria-label","Search notes");
   filter.setAttribute("aria-label","Plan division");scope.setAttribute("aria-label","Plan filter");
-  const head=box("panel plan-header",row(box("push",E("b","Division planner"),counter),...(admin||editDivisions.length?[btn("+ New plan",()=>editor(),"primary")]:[])),row(search,filter,scope));
+  const head=box("panel plan-header",row(box("push",E("b","Division planner"),counter,...(admin?[]:[E("small","","plan-rights")])),...(admin||editDivisions.length?[btn("+ New plan",()=>editor({Division:filter.value||undefined}),"primary new-plan")]:[])),row(search,filter,scope));
   content.append(head,lanes);
   function paint(){
    deskTerm=search.value;deskFilter=scope.value;f.Division=filter.value;
+   const canPlan=admin||editDivisions.some(d=>!filter.value||d===filter.value);
+   const create=head.querySelector(".new-plan");if(create)create.hidden=!canPlan;
+   const hint=head.querySelector(".plan-rights");if(hint)hint.textContent=canPlan?"Edit notes · "+(filter.value||editDivisions.join(", ")):"View only";
    const notes=live.filter(x=>x.type==="Notes"&&(!filter.value||filter.value===x.Division)&&matches(x,deskTerm)&&(!deskFilter||(deskFilter==="Overdue"?late(x):deskFilter==="Due today"?!done(x)&&due(x)===today():["High","Critical"].includes(x.Priority))));
    counter.textContent=notes.length+" plans · "+notes.filter(late).length+" overdue · "+notes.filter(done).length+" completed";
    lanes.replaceChildren();

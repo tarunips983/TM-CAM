@@ -360,3 +360,68 @@ nav button.active{background:linear-gradient(104deg,#146161,#204e83);box-shadow:
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
+
+/* Division access */
+.access-panel{margin-top:16px;border:1px solid #dbe5ef;box-shadow:0 6px 18px #173a5c09;border-radius:16px;background:white;overflow:hidden}
+.access-intro,.access-tools,.access-tools-small,.access-actions,.member-id{display:flex;align-items:center;gap:10px}
+.access-intro{justify-content:space-between;padding:22px 22px 18px;background:linear-gradient(110deg,#f9fcff,#eaf7f6)}
+.access-intro b{font-size:18px;letter-spacing:-.3px}
+.access-intro button{flex:none}.access-intro small{max-width:570px;margin-top:4px}
+.access-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:16px 20px 0;gap:10px}
+.access-stats button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;color:#455f79;padding:10px 14px}
+.access-stats b{font-size:20px;font-variant-numeric:tabular-nums}
+.access-stats button.chosen{color:#0f5b9d;border-color:#8bb8e4;background:#eef6ff;box-shadow:inset 0 -2px #2772b8}
+.access-tools{padding:16px 20px 8px;flex-wrap:wrap}
+.access-tools input{flex:1 1 220px;background:#f8fafc}
+.access-panel>small{margin:2px 20px 14px}
+.access-list .member-row{display:grid;grid-template-columns:minmax(190px,1fr) 106px minmax(136px,.65fr) auto;padding:18px 20px;gap:14px;align-items:center}
+.access-list .member-row:hover{background:#f8fbfe}
+.member-id,.member-id div{min-width:0;overflow-wrap:anywhere}
+.member-id b{color:#12355a}.member-id small{font-weight:550}
+.access-avatar{width:38px;height:38px;border-radius:13px;background:#e0edf9;color:#1f567e;flex:none;display:grid;place-items:center;font-weight:700}
+.access-role{font-size:12px;font-weight:650;border-radius:18px;padding:5px 10px;justify-self:start;white-space:nowrap}
+.access-role.View{color:#3b5578;background:#edf2f9}
+.access-role.Edit{color:#09645c;background:#d9f5ed}
+.access-role.Off{color:#913f29;background:#fcece5}
+.member-account b{font-size:12px;font-weight:650;color:#3e566e}.member-account small{font-size:11px}
+.access-tools-small{gap:7px;justify-content:flex-end}
+.access-tools-small button{white-space:nowrap;font-size:12px;padding:7px 10px}
+.access-tools-small .manage-access{background:#173f66;color:white;border-color:#173f66}
+.member-row.access-verified{box-shadow:inset 4px 0 #119376;background:#f4fcfa}
+.access-empty{padding:24px;text-align:center;border-top:1px solid #e1e8ee}
+dialog:has(.access-editor,.access-audit){width:min(630px,96vw)}
+.access-ident{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
+.access-ident input[readonly],.access-ident select:disabled{background:#f2f6fa;opacity:1;color:#354e68}
+.access-options{border:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0 12px;padding:0;min-width:0}
+.access-options legend{font-weight:650;font-size:13px;margin-bottom:8px;color:#344e69}
+.access-options label{display:flex;align-items:flex-start;gap:10px;padding:14px;border:1px solid #cfdcea;border-radius:12px;cursor:pointer}
+.access-options label:has(input:checked){background:#effaf7;border-color:#169985;box-shadow:0 0 0 1px #169985}
+.access-options input[type=radio]{accent-color:#08776c;margin:2px 0 0;flex:none;width:17px;height:17px;min-height:0}
+.access-options b{color:#173c62;font-size:14px}.access-options small{margin-top:5px;font-weight:400}
+.access-actions{border-top:1px solid #e1e8ef;justify-content:flex-end;padding-top:15px;flex-wrap:wrap}
+.access-actions .danger-action{margin-right:auto;color:#a13519;border-color:#e6c6bf}
+.access-error{color:#ae3e21;margin:12px 0;font-size:13px}
+.audit-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;border-top:1px solid #dbe5f0;padding:12px 0;overflow-wrap:anywhere}
+.access-audit{margin:12px 0;max-height:50dvh;overflow:auto}
+.plan-rights{font-weight:600;color:#09645c}
+@media(max-width:1150px){
+ .access-list .member-row{grid-template-columns:minmax(0,1fr) auto auto}
+ .access-tools-small{grid-column:1/-1;justify-content:flex-start;padding-left:48px}
+}
+@media(max-width:700px){
+ .access-intro{align-items:flex-start;padding:16px}.access-intro b{font-size:16px}
+ .access-intro small{font-size:11px}.access-intro button{padding:8px}
+ .access-stats{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 12px 0;gap:7px}
+ .access-stats button{padding:7px 10px}.access-stats b{font-size:17px}
+ .access-tools{padding:12px}.access-tools input{flex-basis:100%;font-size:16px}.access-tools select{flex:1}
+ .access-panel>small{margin:0 12px 12px}
+ .access-list .member-row{padding:14px 12px;grid-template-columns:minmax(0,1fr) auto;gap:11px 6px}
+ .member-id b{font-size:12px}.access-avatar{display:none}.access-role{font-size:11px}
+ .member-account{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+ .member-account small{margin:0}.access-tools-small{padding:0;gap:6px;flex-wrap:wrap}
+ .access-tools-small button{min-height:37px;padding:7px 9px}
+ .access-options,.access-ident{grid-template-columns:1fr}.access-options{margin-top:14px}
+ .access-options label{padding:11px}.access-editor input,.access-editor select{font-size:16px}
+ .access-actions .danger-action{order:3;width:100%}.audit-row{grid-template-columns:34px minmax(0,1fr)}.audit-row>small{grid-column:2}
+}
+

@@ -177,6 +177,11 @@ try{
   window.testRows=[];
   window.tmRequest=async(path,opts)=>{
    if(path==="/smart/members")return Response.json([]);
+   if(path.startsWith("/smart/history/"))return Response.json(testRows.filter(x=>x.id===decodeURIComponent(path.split("/").pop())));
+   if(path==="/smart"&&window.mockViewer){
+    const g=testRows.find(r=>r.body.type==="Access")?.body;
+    return Response.json({admin:false,owner:false,smartOnly:true,name:"Staff",allowed:["TM&CAM"],noteDivisions:g?.Status==="Active"&&g.Notes==="Edit"?["TM&CAM"]:[],rows:testRows.filter(r=>r.body.type==="Notes")})
+   }
    if(path==="/smart/member-link")return Response.json({token:"x".repeat(43),expires:new Date(Date.now()+1800000).toISOString()});
    if(opts?.method==="POST"){
     const obj=JSON.parse(opts.body),e=Array.isArray(obj)?obj[0]:obj;
@@ -192,6 +197,35 @@ try{
  await p.getByLabel("Approved email").fill("test@example.invalid");
  await p.getByText("Grant access",{exact:true}).click();
  await waitForState(()=>!busy&&window.testRows[0]?.body.Status==="Active");
+ await p.locator(".member-row").getByText("View only",{exact:true}).waitFor();
+ await p.getByText("Manage",{exact:true}).click();
+ await p.getByRole("radio",{name:"Edit notes",exact:true}).check();
+ await p.getByText("Save access",{exact:true}).click();
+ await waitForState(()=>!busy&&window.testRows[0]?.body.Notes==="Edit");
+ await p.evaluate(async()=>{await refresh();if(!document.querySelector(".member-row .access-role.Edit"))throw Error("Edit notes missing after reload")});
+ await p.getByText("Manage",{exact:true}).click();
+ if(!(await p.getByRole("radio",{name:"Edit notes",exact:true}).isChecked())||!(await p.getByText("Save access",{exact:true}).isDisabled()))throw Error("Wrong permission after reopening");
+ await p.getByRole("radio",{name:"View only",exact:true}).check();
+ await p.getByText("Save access",{exact:true}).click();
+ await waitForState(()=>!busy&&testRows[0].body.Notes==="View");
+ await p.setViewportSize({width:390,height:820});
+ await p.evaluate(()=>{if(document.documentElement.scrollWidth>innerWidth)throw Error("Member list overflow")});
+ await p.getByText("Manage",{exact:true}).click();
+ await p.getByRole("radio",{name:"Edit notes",exact:true}).check();
+ await p.getByText("Save access",{exact:true}).click();
+ await waitForState(()=>!busy&&testRows[0].body.Notes==="Edit");
+ await p.evaluate(async()=>{window.mockViewer=true;view="Notes";await refresh()});
+ await p.getByText("+ New plan",{exact:true}).click();
+ await p.getByLabel("Plan title",{exact:true}).fill("Staff plan");
+ await p.getByText("Save plan",{exact:true}).click();
+ await waitForState(()=>!busy&&testRows.some(r=>r.body.Title==="Staff plan"));
+ await p.evaluate(async()=>{
+  if(document.querySelector('nav [data-tab="Access"]'))throw Error("Notes editor can see Access");
+  window.testRows=testRows.filter(r=>r.body.type==="Access");
+  window.mockViewer=false;view="Access";await refresh()
+ });
+ await p.setViewportSize({width:1280,height:820});
+ console.log("Edit notes persisted through refresh. Verified downgrade, phone access and staff plan save.");
  await p.locator(".member-row").getByText("Setup link",{exact:true}).click();
  const privateURL=await p.locator("dialog[open] input[readonly]").inputValue();
  if(privateURL!=="https://desk.test/login.html#setup="+"x".repeat(43))throw Error("Invalid member setup URL");
@@ -200,6 +234,10 @@ try{
  await p.evaluate(()=>window.confirm=()=>true);
  await p.getByText("Revoke division access",{exact:true}).click();
  await waitForState(()=>!busy&&window.testRows[0]?.body.Status==="Inactive");
+ await p.getByText("Restore access",{exact:true}).click();
+ if(!(await p.getByRole("radio",{name:"Edit notes",exact:true}).isChecked()))throw Error("Restore lost permission");
+ await p.locator(".access-actions").getByText("Restore access",{exact:true}).click();
+ await waitForState(()=>!busy&&testRows[0].body.Notes==="Edit"&&testRows[0].body.Status==="Active");
  await p.evaluate(()=>go("Notes"));
  await p.getByText("+ New plan",{exact:true}).click();
  await p.getByLabel("Plan title",{exact:true}).fill("Test plan");
@@ -215,7 +253,7 @@ try{
  await p.getByText("Save plan",{exact:true}).click();
  await waitForState(()=>!busy&&window.testRows.some(r=>r.body.Status==="Completed"));
  await p.evaluate(()=>{
-  admin=false;plans.setup({admin:false,allowed:["TM&CAM"],smartOnly:true});go("Notes");
+  admin=false;plans.setup({admin:false,allowed:["TM&CAM"],smartOnly:true});view="Notes";render();
   if(document.querySelector("nav [data-tab=Access]")||document.querySelector(".plan-header button")||!document.querySelector("header a").hidden)throw Error("Viewer permissions incorrect");
   window.tmRequest=baseRequest;admin=true;plans.setup({admin:true,owner:true});f={}
  });

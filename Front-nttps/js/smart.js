@@ -51,7 +51,7 @@ async function refresh(){
 }
 
 const business=x=>!["Access","Settings"].includes(x.type),find=id=>all.find(x=>x._id===id),matches=(x,q)=>{if(!q)return true;let text=norm(JSON.stringify(x));return q.split("|").some(group=>norm(group).split(/\s+/).every(w=>text.includes(w)||deskAliases.some(a=>norm(a.Title)===w&&a.Options&&text.includes(norm(a.Options)))))};
-function go(t,fn=null){resetDesk();chosenFolder="";favoriteOnly=false;selectedUpload=null;if(["Notes","Access","Documents","Others","Add files","PDF import"].includes(t))f={};view=t;focus=fn;mode=matchMedia("(max-width:650px)").matches?"Cards":"Table";query="";$("#search").value="";$("aside").classList.remove("open");picked.clear();for(let k of ["Status","Equipment","Owner","Vendor","PR number","PO number"])delete f[k];render();scrollTo(0,0)}
+function go(t,fn=null){resetDesk();chosenFolder="";favoriteOnly=false;selectedUpload=null;if(["Notes","Access","Documents","Others","Add files","PDF import"].includes(t))f={};view=t;focus=fn;mode=matchMedia("(max-width:650px)").matches?"Cards":"Table";query="";$("#search").value="";$("aside").classList.remove("open");picked.clear();for(let k of ["Status","Equipment","Owner","Vendor","PR number","PO number"])delete f[k];render();scrollTo(0,0);if(t==="Notes"&&!admin)refresh()}
 function filtered(){return sortRows((view==="Recycle bin"?all.filter(x=>x.bin):live).filter(x=>{
  if(view==="Access"||view==="Settings")return x.type===view&&matches(x,query);
  if(!query&&view==="Others"&&!inFolder(x,"Others"))return false;
@@ -64,9 +64,9 @@ function filtered(){return sortRows((view==="Recycle bin"?all.filter(x=>x.bin):l
 function render(){
  const nav=$("nav"),scroll=nav.scrollTop;nav.replaceChildren();
  for(const [g,ts] of Object.entries(groups)){nav.append(E("small",g));for(let t of ts)if(t==="Access"?plans.owner():admin||!["PDF import","Add files","Excel import","Recycle bin","History","Settings"].includes(t)){const b=btn(t,()=>go(t),view===t?"active":"");b.setAttribute("data-tab",t);if(view===t)b.setAttribute("aria-current","page");nav.append(b)}}fileSections(nav);nav.scrollTop=scroll;
- const title=query?"Search results":view==="Documents"&&chosenFolder?chosenFolder:view,h=$("#heading");h.replaceChildren(box("",E("div",(f.Division||"All divisions")+"   /   "+(f["Sub-division"]||"All sub-divisions"),"cap"),E("h1",title)),btn("Refresh",refresh));
+ const title=query?"Search results":view==="Documents"&&chosenFolder?chosenFolder:view,h=$("#heading");h.replaceChildren(box("",E("div",view==="Access"?"Owner only":(f.Division||"All divisions")+"   /   "+(f["Sub-division"]||"All sub-divisions"),"cap"),E("h1",title)),btn("Refresh",refresh));
  if(view==="Overview"&&!query)h.append(btn("Print summary",summaryReport));if(!["Access","Notes","Templates","Add files","PDF import","Settings","History","Excel import"].includes(view))h.append(btn("Filters",()=>document.body.classList.toggle("filter-open"),"mobile-filters"));
- fileHeader(h);
+ if(view!=="Access")fileHeader(h);
  if(admin&&![...procurement.tabs,"Access","Notes","Templates","Others","Add files","Documents","PDF import"].includes(view))h.append(btn("+ New "+({Indents:"indent",Estimates:"estimate","Master work":"work",Actions:"action",Invoices:"invoice",Meetings:"meeting",Documents:"document"}[view]||(types.includes(view)?view:"work")),()=>edit({type:types.includes(view)?view:"Master work"}),"primary"));
  const filters=$("#filters");filters.replaceChildren();if(!["Notes","Settings","Access","History","Templates","Excel import","Add files","PDF import"].includes(view)){
  for(let k of ["Division","Sub-division","FY"]){
@@ -429,5 +429,6 @@ $("#menu").onclick=()=>$("aside").classList.toggle("open");$("#assist").onclick=
 $("#search").oninput=e=>{resetDesk();query=e.target.value;focus=null;picked.clear();if(query&&["Settings","Access","Recycle bin","Notes"].includes(view))view="Master work";render()};
 deskStart();
 window.addEventListener("beforeunload",protectQueue);
+window.addEventListener("focus",()=>{if(view==="Notes"&&!admin&&!busy&&!query&&!document.querySelector("dialog[open]"))refresh()});
 if(!localStorage.getItem("adminToken"))location.replace("login.html?redirect=smart.html");else refresh();
 setInterval(()=>{if(!document.hidden&&!dialog.open&&!document.querySelector(".writer[open]")&&!busy&&view==="Overview"&&!query)refresh()},60000);
