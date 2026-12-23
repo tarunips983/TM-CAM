@@ -30,11 +30,20 @@ try{
   const form=document.querySelector("#auth");
   if(!form||form.method!=="post"||form.querySelector("#submit").disabled||document.documentElement.scrollWidth>innerWidth)throw Error("Phone sign-in layout or initialization failed");
   if(target!=="index.html")throw Error("Invalid return path accepted");
-  if(form.elements.code.disabled!==true||form.elements.invite.disabled!==true)throw Error("Inactive inputs enabled");
+  if(form.elements.code.disabled!==true||form.elements.confirmPassword.disabled!==true)throw Error("Inactive inputs enabled");
   document.querySelector("#register").click();
-  if(form.elements.invite.disabled||!form.elements.code.disabled)throw Error("Invitation flow failed");
+  if(form.elements.invite||!form.elements.password.disabled||!form.elements.code.disabled)throw Error("Invitation flow failed");
   document.querySelector("#back").click();document.querySelector("#reset").click();
   if(!form.elements.password.disabled||!form.elements.code.disabled)throw Error("Reset page state failed");
+ });
+ await p.evaluate(async()=>{
+  window.fetch=async(url,options)=>{
+   const payload=JSON.parse(options.body);
+   if(url.endsWith("send-otp")&&Object.keys(payload).join()!=="email")throw Error("Unexpected sign-up fields");
+   return Response.json({message:"Test sent"})
+  };
+  change("register");fields.email.value="person@example.invalid";await submit();
+  if(!sent||fields.password.disabled||fields.confirmPassword.disabled||fields.code.disabled)throw Error("Account setup failed");
  });
  const reports=await readFile("dist/reports.html","utf8");
  if(/fake-username|fake-password|passwordInput|type=["']password|verifyPassword\(/i.test(reports))throw Error("Unexpected credential fields in reports");
@@ -87,7 +96,11 @@ try{
  await p.locator(".pdf-item").filter({hasText:"MissingDate.pdf"}).getByRole("button",{name:"Review",exact:true}).click();
  const review=await p.locator("dialog[open] article").innerText();
  if(!review.includes("PO date")||!review.includes("PO value")||!review.includes("Material details")||/Necessity of work|Brief description/.test(review))throw Error("PO form fields incorrect");
+ await p.evaluate(()=>Object.defineProperty(navigator,"pdfViewerEnabled",{configurable:true,value:true}));
  await p.getByRole("button",{name:"View PDF",exact:true}).click();
+ await p.locator(".native-pdf iframe").waitFor();
+ if(!((await p.locator(".native-pdf iframe").getAttribute("src"))||"").startsWith("blob:"))throw Error("PDF not opened locally");
+ await p.getByText("Use alternate viewer",{exact:true}).click();
  await p.locator(".file-viewer[open] canvas").waitFor();
  await p.locator(".file-viewer[open]").getByText("Close",{exact:true}).click();
  await p.evaluate(()=>dialog.close());
@@ -153,6 +166,49 @@ try{
  await p.setViewportSize({width:1280,height:820});
  console.log("Nested import, search, rate history, print, saved filters, reminder, phone receipts and read-only view verified.");
 
+ await p.evaluate(()=>{
+  const original=window.tmRequest;
+  window.testRows=[];
+  window.tmRequest=async(path,opts)=>{
+   if(path==="/smart/members")return Response.json([]);
+   if(opts?.method==="POST"){
+    const obj=JSON.parse(opts.body),e=Array.isArray(obj)?obj[0]:obj;
+    testRows=testRows.filter(r=>r.id!==e.id);testRows.push({...e,version:e.version+1});
+    return Response.json({})
+   }
+   if(path==="/smart")return Response.json({name:"Test",admin:true,owner:true,rows:testRows});
+   return original(path,opts)
+  };
+  plans.setup({owner:true,admin:true});go("Access")
+ });
+ await p.getByText("+ Add user",{exact:true}).click();
+ await p.getByLabel("Approved email").fill("test@example.invalid");
+ await p.getByText("Grant access",{exact:true}).click();
+ await waitForState(()=>!busy&&window.testRows[0]?.body.Status==="Active");
+ await p.getByText("Manage",{exact:true}).click();
+ await p.evaluate(()=>window.confirm=()=>true);
+ await p.getByText("Revoke division access",{exact:true}).click();
+ await waitForState(()=>!busy&&window.testRows[0]?.body.Status==="Inactive");
+ await p.evaluate(()=>go("Notes"));
+ await p.getByText("+ New plan",{exact:true}).click();
+ await p.getByLabel("Plan title",{exact:true}).fill("Test plan");
+ await p.getByText("+ Step",{exact:true}).click();
+ await p.getByLabel("Step 1",{exact:true}).fill("Review delivery");
+ await p.getByText("Save plan",{exact:true}).click();
+ await waitForState(()=>!busy&&window.testRows.some(r=>r.body.Status==="Planned"));
+ await p.getByText("Start work",{exact:true}).click();
+ await waitForState(()=>!busy&&window.testRows.some(r=>r.body.Status==="In progress"));
+ await p.getByText("Complete",{exact:true}).click();
+ await p.getByLabel("Complete step 1",{exact:true}).check();
+ await p.locator("dialog[open] select").nth(1).selectOption("Completed");
+ await p.getByText("Save plan",{exact:true}).click();
+ await waitForState(()=>!busy&&window.testRows.some(r=>r.body.Status==="Completed"));
+ await p.evaluate(()=>{
+  admin=false;plans.setup({admin:false,allowed:["TM&CAM"],smartOnly:true});go("Notes");
+  if(document.querySelector("nav [data-tab=Access]")||document.querySelector(".plan-header button")||!document.querySelector("header a").hidden)throw Error("Viewer permissions incorrect");
+  window.tmRequest=baseRequest;admin=true;plans.setup({admin:true,owner:true});f={}
+ });
+ console.log("Owner grants, revocation, note creation, execution, completion and viewer restrictions passed.");
  await p.evaluate(async()=>{
   window.example=letterPackage("<w:p><w:r><w:t>Testing</w:t></w:r></w:p>",false,20);
   window.startFile=async ext=>{
@@ -172,6 +228,8 @@ try{
    return Response.json(path==="/smart"?{admin:true,rows:[],name:"Test"}:[])
   }
  });
+ await p.getByLabel("Find in document").fill("testing");
+ if(!(await p.locator(".file-bar").innerText()).includes("1 / 1"))throw Error("Word search failed");
  await p.getByText("Edit in Letter studio",{exact:true}).click();
  await p.locator(".letter-body").fill("Edited");
  await p.getByText("Save version",{exact:true}).click();
@@ -186,6 +244,17 @@ try{
   if(document.querySelector(".chosen-cell")?.textContent!=="1")throw Error("Workbook input failed")
  });
  await p.getByText("Edit workbook",{exact:true}).click();
+ await p.locator("[data-cell=B1]").dblclick();
+ await p.getByLabel("Edit B1",{exact:true}).fill("29");
+ await p.getByLabel("Edit B1",{exact:true}).press("Enter");
+ await p.getByText("↶ Undo",{exact:true}).click();
+ if(await p.locator("[data-cell=B1]").innerText()!=="2")throw Error("Undo failed");
+ await p.getByText("↷ Redo",{exact:true}).click();
+ if(await p.locator("[data-cell=B1]").innerText()!=="29")throw Error("Redo failed");
+ await p.getByText("↶ Undo",{exact:true}).click();
+ await p.getByLabel("Find in workbook").fill("1");
+ await p.getByLabel("Find in workbook").press("Enter");
+ if(await p.getByLabel("Cell address",{exact:true}).inputValue()!=="A1")throw Error("Find failed");
  await p.locator(".formula-line input").last().fill("27");
  await p.locator(".formula-line input").last().press("Enter");
  await p.locator(".formula-line input").last().fill("00127");

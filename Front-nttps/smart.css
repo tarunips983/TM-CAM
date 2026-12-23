@@ -283,3 +283,80 @@ dialog.writer[open]{width:98vw;height:97dvh;max-width:98vw;max-height:97dvh;back
  .pdf-item .row{justify-content:flex-end}
 }
 
+
+/* Stage V workspace */
+:root{--accent:#145ab1;--teal:#087b76;--border:#d7e2ee}
+body{background:linear-gradient(120deg,#f1f7fa,#f6f8fd 76%);min-height:100dvh}
+aside{background:linear-gradient(162deg,#123650,#0d2441 48%,#091c34)}
+.brand{border-bottom:1px solid #ffffff20}
+nav button[data-tab="Notes"]:before{background:linear-gradient(135deg,transparent 68%,currentColor 69%);border-radius:2px}
+nav button[data-tab="Access"]:before{background:none;border-radius:50% 50% 4px 4px}
+nav button[data-tab="Material rates"]:before{background:linear-gradient(115deg,transparent 43%,currentColor 45% 54%,transparent 56%);border-radius:50%}
+nav button[data-tab="Deliveries"]:before{border-radius:50%;background:linear-gradient(currentColor,currentColor) 50% 22%/1px 6px no-repeat,linear-gradient(currentColor,currentColor) 75% 55%/5px 1px no-repeat}
+nav button.active{background:linear-gradient(104deg,#146161,#204e83);box-shadow:inset 3px 0 #6be1ce}
+.station-hero{position:relative;isolation:isolate;padding:20px 24px;border-radius:16px;background:linear-gradient(115deg,#0b2948 0%,#154777 47%,#127880);color:white;overflow:hidden;box-shadow:0 8px 24px #09254213;margin-top:12px}
+.station-hero:before{position:absolute;inset:0;content:"";background:url(station.svg) right bottom/auto 100% no-repeat;z-index:-1;mask-image:linear-gradient(90deg,transparent 23%,black 65%)}
+.station-hero h2{font-size:clamp(21px,2vw,28px);letter-spacing:-.7px;margin:4px 0}
+.station-hero .cap{color:#8ff5e2}.station-hero small{color:#e3f2ff}
+.station-hero .row{margin-bottom:0}.station-hero button{background:#ffffff17;color:#fff;border-color:#ffffff50}
+.station-hero button:first-child{background:#b5f8eb;color:#064546}
+#content .tile{box-shadow:0 4px 13px #14365708}
+#content .tile:hover,.plan-card:hover{box-shadow:0 6px 18px #123b6215;border-color:#91bbd7}
+.plan-header,.member-panel{margin-top:14px}
+.plan-header{background:linear-gradient(110deg,#fff,#e9f6fa);border-left:4px solid #09827a}
+.plan-header>.row,.member-panel>.row{margin:0 0 10px}
+.plan-header>.row:last-child{margin:0}
+.plan-header input,.member-panel input,.checklist input[type=text]{flex:1 1 200px}
+.plan-lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px}
+.plan-lane{--lane:#4671ad;min-width:0;background:#e7eff8;border-radius:13px;padding:12px 12px 22px}
+.plan-lane:nth-child(2){--lane:#aa6112;background:#f6f1e8}
+.plan-lane:nth-child(3){--lane:#08756c;background:#e0f2ef}
+.plan-lane>.row{margin:1px 4px 12px;color:var(--lane)}
+.plan-lane>.row:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--lane)}
+.plan-lane .pill{margin-left:auto;background:white;color:var(--lane)}
+.plan-card{border:1px solid #203e5514;box-shadow:0 3px 10px #14365709;margin-top:10px;padding:15px}
+.plan-card .po-name{display:block;padding:0;border:0;white-space:normal;text-align:left;font-size:16px;margin:6px 0;color:#153857}
+.plan-card p{white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.plan-card progress{accent-color:var(--lane);width:100%;height:9px}
+.plan-card .plain{margin-top:10px;color:var(--lane)}
+.checklist input[type=checkbox]{accent-color:var(--teal);width:19px;height:19px}
+.checklist input:checked+input{color:#526b78;text-decoration:line-through}
+.member-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--border)}
+.member-row>div{flex:1 1 230px}
+.member-row small{margin-top:3px}
+.file-viewer.viewer-wide[open]{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+.file-viewer.uploading-copy>*{pointer-events:none;opacity:.7}
+.file-stage.native-pdf{overflow:hidden;background:#353535}
+.file-bar,.sheet-tools,.sheet-tabs{flex:none;display:flex;align-items:center;gap:6px;overflow:auto;flex-wrap:nowrap;padding:8px 14px;scrollbar-width:thin;border-bottom:1px solid #dfe8f1}
+.file-bar>*,.sheet-tools>*,.sheet-tabs>*{flex:none;white-space:nowrap}
+.file-bar input[type=search],.sheet-tools input[type=search]{width:185px}
+.file-viewer .sheet-tools{background:#f5f9fc}
+.sheet-tabs{padding:4px 12px;background:#e9f1f5}
+.sheet-tabs button,.sheet-tools button{font-size:12px;border-color:transparent;background:transparent}
+.sheet-tabs .chosen,.sheet-tools .chosen{background:#fff;color:#006355;box-shadow:inset 0 -3px #0a927b}
+.spreadsheet table{zoom:var(--sheet-zoom,100%)}
+.file-viewer .spreadsheet.wrap-text td{white-space:pre-wrap;overflow-wrap:anywhere}
+.file-viewer .spreadsheet .chosen-cell,.file-viewer .spreadsheet td:focus{background:#d2f4e9;outline:none}
+.file-viewer .spreadsheet .cell-edited{color:#0966bc;font-weight:600}
+.file-viewer .spreadsheet td:has(.inline-cell){padding:0;overflow:visible}
+.inline-cell{display:block;border:2px solid #087c64;border-radius:0;padding:4px;width:100%;height:100%}
+.formula-line{padding:5px 12px;flex-wrap:nowrap}
+@media(max-width:880px){
+ .plan-lanes{grid-template-columns:1fr}.station-hero{padding:16px}.station-hero:before{background-size:auto 80%;background-position:70% bottom;opacity:.62;mask-image:linear-gradient(90deg,transparent 32%,black)}
+ .file-heading .row{margin:0;max-width:100%;overflow:auto;flex-wrap:nowrap}.file-heading button{flex:none;padding:6px 9px}
+ .file-bar,.sheet-tools,.sheet-tabs{padding:5px 8px}
+ .sheet-tools input[type=search]{width:148px}.file-bar button,.sheet-tools button{padding:6px 9px}
+ .file-viewer>small{max-height:70px;overflow:auto}
+ .checklist input[type=text]{flex:1 1 120px}
+ .plan-header input,.member-panel input{font-size:16px}
+}
+@keyframes office-in{from{opacity:.65;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes skyline-in{from{opacity:.25;translate:12px 0}to{translate:0 0}}
+@media(prefers-reduced-motion:no-preference){
+ .station-hero:before{animation:skyline-in .6s ease-out}
+ .plan-lane,dialog[open],#heading h1,.station-hero{animation:office-in .2s ease-out}
+ nav button,.tile,.plan-card{transition:box-shadow .18s ease,transform .18s ease,background-color .18s}
+ @media(hover:hover){nav button:hover{transform:translateX(2px)}.tile:hover,.plan-card:hover{transform:translateY(-2px)}}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+

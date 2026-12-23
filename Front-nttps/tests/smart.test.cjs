@@ -2,7 +2,7 @@
 const fs=require('node:fs')
 const path=require('node:path')
 const vm=require('node:vm')
-const code=fs.readFileSync(path.join(__dirname,'../js/procurement.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/pdf-import.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/files.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/desk.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/smart.js'),'utf8').split('deskStart();')[0]
+const code=fs.readFileSync(path.join(__dirname,"../js/plans.js"),"utf8")+"\n"+fs.readFileSync(path.join(__dirname,'../js/procurement.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/pdf-import.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/files.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/desk.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/smart.js'),'utf8').split('deskStart();')[0]
 const setup=`
 const assert=require('node:assert/strict')
 class Element{
