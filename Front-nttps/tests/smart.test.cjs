@@ -2,7 +2,7 @@
 const fs=require('node:fs')
 const path=require('node:path')
 const vm=require('node:vm')
-const code=fs.readFileSync(path.join(__dirname,'../js/pdf-import.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/files.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/desk.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/smart.js'),'utf8').split('deskStart();')[0]
+const code=fs.readFileSync(path.join(__dirname,'../js/procurement.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/pdf-import.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/files.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/desk.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../js/smart.js'),'utf8').split('deskStart();')[0]
 const setup=`
 const assert=require('node:assert/strict')
 class Element{
@@ -67,6 +67,31 @@ assert.equal(queue[0].folder,"Work/DM Plant");assert.equal(queue[1].state,"Skipp
 assert.equal(statusGroup({Status:'Pending','Due date':'2000-01-01'}),'Overdue')
 assert.equal(displayValue({Amount:0},'Amount'),'₹0')
 assert.equal(displayValue({'Expiry date':'2027-01-10'},'Due date'),'2027-01-10')
+const deliveryPO={type:"PO",Date:"2026-02-26",Source:"PDF import",Amount:100,"Delivery period":"Material shall be supplied with in 20 weeks from the date of Purchase Order. However please expedite."};
+assert.equal(procurement.suggested(deliveryPO),"2026-07-16")
+assert.equal(procurement.suggested({...deliveryPO,"Delivery period":"within 20 weeks from date of approval."}),"")
+assert.equal(procurement.delivery(deliveryPO).state,"No date")
+assert.equal(procurement.delivery({...deliveryPO,"Scheduled delivery date":plus(today(),30)}).state,"Due in 30 days")
+assert.equal(procurement.delivery({...deliveryPO,"Scheduled delivery date":plus(today(),31)}).state,"Later")
+assert.equal(procurement.delivery({...deliveryPO,"Scheduled delivery date":plus(today(),-1)}).state,"Overdue")
+assert.equal(procurement.delivery({...deliveryPO,"Scheduled delivery date":plus(today(),-1),"Revised delivery date":today()}).state,"Due in 30 days")
+assert.equal(late({"Expected completion":""}),false)
+const sampleLine={Code:"0008",Unit:"NO",Quantity:2,Received:1,Rate:4,Per:100,"Unit price":500}
+const updated=calculate({...deliveryPO,lines:[{...sampleLine},{...sampleLine,Unit:"KG"}]})
+assert.equal(updated.Amount,100)
+assert.equal(updated["Ordered quantity"],undefined)
+assert.equal(updated["Balance quantity"],undefined)
+assert.equal(updated.lines[0]["Unit price"],400)
+assert.equal(procurement.delivery(updated).partial,true)
+assert.equal(procurement.delivery({...updated,lines:[{...sampleLine,Received:2}]}).state,"Received")
+assert.throws(()=>calculate({...deliveryPO,lines:[{...sampleLine,Received:"invalid"}]}))
+const mix=procurement.index([["A","2025-01-01","NO",1],["B","2025-02-01","KG",2],["C","2025-03-01","NO",3],["D","2025-03-02","NO",4,"Cancelled"]].map(([Ref,Date,Unit,Rate,Status])=>({Ref,Date,Status,lines:[{...sampleLine,Unit,Rate}]})))
+assert.equal(mix.lines.length,3)
+assert.equal(mix.lines[1].previous,undefined)
+assert.equal(mix.lines[2].previous.rate,1)
+const proj=[{type:"PO",Title:"Example",Date:"2026-02-26","PR number":"00003","PR date":"2025-02-19",Amount:77}]
+projectRegisters(proj);assert.equal(proj[1].Date,"2025-02-19");assert.equal(proj[1].Amount,"")
+console.log("Delivery dates, partial receipts, mixed units, PO values and rate history passed.")
 let large=Array.from({length:3341},(_,i)=>({_id:'row'+i,type:'PR',Title:'Work '+i,Amount:i}))
 live=all=large; f={};go('Master work')
 assert.equal(deskRows.length,3341)

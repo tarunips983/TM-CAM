@@ -242,9 +242,9 @@ function deskStart(){
  const active=dialog.open&&(article.querySelector("[data-print]")||Array.from(article.querySelectorAll("button")).find(b=>b.textContent==="Print comparison"));
  if(draft){ev.preventDefault();letterReport(draft.value)}
  else if(active){ev.preventDefault();active.click()}
+ else if(!dialog.open&&document.querySelector(".po-desk [data-print]")){ev.preventDefault();document.querySelector(".po-desk [data-print]").click()}
  else if(!dialog.open&&deskRows.length){ev.preventDefault();registerReport()}
  else if(!dialog.open&&view==="Overview"){ev.preventDefault();summaryReport()}
  }
  });
 }
-

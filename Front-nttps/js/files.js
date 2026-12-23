@@ -41,38 +41,41 @@ function fileEmpty(){
  content.append(box("panel empty",E("h2",view==="Others"?"No files awaiting review":"No matching files"),E("p",view==="Others"?"Files without a clear destination appear here.":"Check the folder and filters or add documents to sort them."),row(btn("Show all files",()=>openFiles()),...(admin?[btn("Add files",()=>go("Add files"),"primary")]:[]))))
 }
 let queue=[],running=false,stopAfter=false,scanning=false,queueRender=null;
-function stageFile(file,path){
+function stagedFile(file,path){
  const relative=(path||file.webkitRelativePath||file.name).replaceAll("\\","/").replace(/^\/+/,""),folder=relative.split("/").slice(0,-1).join("/");
  let issue="";
  if(/^(~\$|\.|desktop\.ini$|thumbs\.db$)/i.test(file.name))issue="Hidden or temporary file";
  else if(!/\.(pdf|docx?|xlsx?|pptx?|png|jpe?g|webp|zip|dwg|dxf|txt|csv)$/i.test(file.name))issue="Unsupported type";
  else if(!file.size)issue="Empty file";
  else if(file.size>12582912)issue="Larger than 12 MB";
- queue.push({file,folder,name:file.name,size:file.size,state:issue?"Skipped":"Ready",note:issue})
+ return {file,folder,name:file.name,size:file.size,state:issue?"Skipped":"Ready",note:issue}
 }
-async function traverseEntry(e,base=""){
- if(e.isFile){const file=await new Promise((ok,fail)=>e.file(ok,fail));stageFile(file,base+e.name);return}
+function stageFile(file,path){queue.push(stagedFile(file,path))}
+async function readDrop(data,stage){
+ const items=Array.from(data.items||[]).filter(i=>i.kind==="file").map(i=>({entry:i.webkitGetAsEntry?.(),file:i.getAsFile?.()}));
+ const plain=Array.from(data.files||[]);
+ async function traverseEntry(e,base=""){
+ if(e.isFile){const file=await new Promise((ok,fail)=>e.file(ok,fail));stage(stagedFile(file,base+e.name));return}
  if(!e.isDirectory)return;
  const reader=e.createReader();
  for(;;){
   const entries=await new Promise((ok,fail)=>reader.readEntries(ok,fail));
   if(!entries.length)break;
-  for(const next of entries)try{await traverseEntry(next,base+e.name+"/")}catch{queue.push({name:next.name,folder:base+e.name,size:0,state:"Skipped",note:"Could not read this item"})}
+  for(const next of entries)try{await traverseEntry(next,base+e.name+"/")}catch{stage({name:next.name,folder:base+e.name,size:0,state:"Skipped",note:"Could not read this item"})}
+ }
+}
+ if(!items.length)plain.forEach(file=>stage(stagedFile(file)));
+ for(const item of items){
+  try{if(item.entry)await traverseEntry(item.entry);else if(item.file)stage(stagedFile(item.file));else throw Error()}
+  catch{stage({name:item.entry?.name||"Folder",size:0,state:"Skipped",note:"Read failed. Use the folder picker."})}
  }
 }
 async function dropInput(e){
  e.preventDefault();e.currentTarget.classList.remove("dragging");
  if(scanning||running)return;
- const items=Array.from(e.dataTransfer.items||[]).filter(i=>i.kind==="file").map(i=>({entry:i.webkitGetAsEntry?.(),file:i.getAsFile()}));
- const plain=Array.from(e.dataTransfer.files||[]);
  scanning=true;queueRender?.();
- try{
-  if(!items.length)plain.forEach(file=>stageFile(file));
-  for(const item of items){
-   try{if(item.entry)await traverseEntry(item.entry);else if(item.file)stageFile(item.file)}
-   catch{queue.push({name:item.entry?.name||"Folder",size:0,state:"Skipped",note:"Read failed. Use Upload folder."})}
-  }
- }finally{scanning=false;queueRender?.()}
+ try{await readDrop(e.dataTransfer,item=>queue.push(item))}
+ finally{scanning=false;queueRender?.()}
 }
 async function sendQueue(){
  if(running||scanning)return;
@@ -98,7 +101,7 @@ function fileIntake(){
  const zone=box("drop-files",E("div","↑","upload-symbol"),E("h2","Drop files or folders here"),E("p","Subfolders are included. Smart Office reads each file and files it in the matching register or a new section."),row(add,dirs),choose,folder,E("small","PDF, Word, Excel, PowerPoint, images, CSV, TXT, ZIP, DWG and DXF · 12 MB per file"));
  const help=box("panel route-note",E("div","AUTOMATIC FILING","cap"),E("h2","Where files go"),E("p","Invoices, advances, PRs, POs, equipment and drawings appear under Files in their registers. Unclear or sensitive matches go to Others."),E("small","Administrator-only uploads. Text extraction runs on the office app server. Legacy Office, CAD and ZIP files use names and paths. Your Windows originals stay unchanged."),row(btn("Documents",()=>openFiles()),btn("Others",()=>openFiles("Others"))));
  const stats=E("b"),meter=E("progress"),list=box("file-list"),info=E("small"),summary=box("file-overview"),filter=opt(["Ready","Reading","Filed","Failed","Skipped","Duplicate","In recycle bin"],"","All statuses");
- const start=btn("Upload & sort",sendQueue,"primary"),stop=btn("Pause after this file",()=>{stopAfter=true;stop.disabled=true}),retry=btn("Retry failed",()=>{for(let i of queue)if(i.state==="Failed"){i.state="Ready";i.note=""}sendQueue()}),clear=btn("Clear list",()=>{queue=[];filter.value="";paint()}),see=btn("View filed documents",()=>openFiles("",new Set(queue.filter(i=>i.state==="Filed").map(i=>i.id))),"ink");
+ const start=btn("Upload & sort",sendQueue,"primary"),stop=btn("Pause after this file",()=>{stopAfter=true;stop.disabled=true}),retry=btn("Retry failed",()=>{for(let i of queue)if(i.state==="Failed"){i.state="Ready";i.note=""}sendQueue()}),clear=btn("Clear list",()=>{if(queue.some(i=>["Ready","Failed"].includes(i.state))&&!confirm("Remove unfinished files from this list?"))return;queue=[];filter.value="";paint()}),see=btn("View filed documents",()=>openFiles("",new Set(queue.filter(i=>i.state==="Filed").map(i=>i.id))),"ink");
  const work=box("panel file-work",row(stats,filter),meter,info,summary,row(start,stop,retry,see,clear),list);
  content.append(box("file-split",zone,help),work);
  let startIndex=0;
@@ -129,11 +132,12 @@ function fileIntake(){
  for(let e of [choose,folder])e.onchange=()=>{for(let file of e.files)stageFile(file);e.value="";paint()};
  zone.ondragover=e=>{e.preventDefault();zone.classList.add("dragging")};zone.ondragleave=()=>zone.classList.remove("dragging");zone.ondrop=dropInput;paint()
 }
-function protectQueue(e){if(running||scanning){e.preventDefault();e.returnValue=""}}
+function protectQueue(e){if(running||scanning||queue.some(i=>["Ready","Failed"].includes(i.state))){e.preventDefault();e.returnValue=""}}
 
 
 function fileBelongs(x,t){return !!filingRoutes[t]&&inFolder(x,filingRoutes[t])}
 function openDestination(k){
+ if(k.includes("/"))return openFiles(k);
  const tab=Object.keys(filingRoutes).find(t=>filingRoutes[t]===k.split("/")[0]);
  if(!tab)return openFiles(k);
  f={};go(tab);deskFilter="Files";draw()

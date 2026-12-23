@@ -93,6 +93,65 @@ try{
  await p.evaluate(()=>dialog.close());
  console.log("Mixed PDF import verified: 4 saves, 2 duplicates, 2 reviews and 1 drawing. PO date, fields and items passed.");
 
+ await p.getByLabel("Search imports").fill("0198");
+ if(await p.locator(".pdf-item").count()!==1)throw Error("Import search should match one PO");
+ await p.evaluate(async()=>{
+  const result=[];
+  const dir=(name,...items)=>({name,isDirectory:true,createReader(){return {readEntries(cb){cb(items.splice(0,1))}}}});
+  const leaf=name=>({name,isFile:true,file(cb){cb(new File(["example"],name))}});
+  const tree=dir("Source",dir("Pumps",leaf("Drawing.pdf"),leaf("~$temp.xlsx")),leaf("A.docx"));
+  await readDrop({items:[{kind:"file",webkitGetAsEntry:()=>tree}]},item=>result.push(item));
+  if(result.length!==3||result[0].folder!=="Source/Pumps"||result[1].state!=="Skipped"||result[2].folder!=="Source")throw Error("Nested folder import failed");
+  window.baseRequest=window.tmRequest;
+  const order={...received[3],Source:"PDF import",_v:1,_id:"PO-4500000198","Delivery period":"Within 20 weeks from the date of Purchase Order.",Vendor:"Test vendor",files:[{name:"Order.pdf",key:"A"}]};
+  all=live=[order,{...order,Ref:"4500000190","PO number":"4500000190",_id:"prior",Date:"2025-01-01",Status:"Completed",lines:[{...order.lines[0],Rate:40}]}];
+  go("Material rates");
+  if(!document.querySelector(".po-list").innerText.includes("+25.00%"))throw Error("Price history comparison failed");
+  window.tmRequest=async(path,opts)=>{
+   if(path==="/smart"&&opts?.method==="POST"){window.deliverySave=JSON.parse(opts.body)[0];return Response.json({})}
+   return baseRequest(path,opts)
+  }
+ });
+ await p.locator(".po-list").getByText("History",{exact:true}).first().click();
+ if(await p.locator("dialog[open] tbody tr").count()!==2)throw Error("Missing price history");
+ await p.evaluate(()=>dialog.close());
+ await p.locator(".po-desk").getByText("Print / PDF").click();
+ await p.locator(".print-dialog[open] iframe").contentFrame().locator("tbody tr").first().waitFor();
+ await p.getByText("Close preview",{exact:true}).click();
+ await p.setViewportSize({width:390,height:820});
+ await p.evaluate(()=>{
+  go("Deliveries");
+  if(document.documentElement.scrollWidth>innerWidth)throw Error("Delivery screen overflows on mobile");
+  f.Vendor="Test vendor";deskFilter="No date";deskTerm="0198";draw();
+  window.prompt=()=>"Test view";saved()
+ });
+ await p.getByText("Save this view on this device",{exact:true}).click();
+ await p.evaluate(()=>{dialog.close();go("PR");saved()});
+ await p.getByText("Test view",{exact:true}).click();
+ await p.evaluate(()=>{
+  if(f.Vendor!=="Test vendor"||deskFilter!=="No date"||deskTerm!=="0198"||document.querySelectorAll(".po-row").length!==1)throw Error("Saved PO filters lost")
+ });
+ await p.locator(".po-list").getByText("Reminder",{exact:true}).click();
+ if(!(await p.locator(".writer[open] .letter-body").innerText()).includes("ACTUATOR LIP SEAL"))throw Error("Missing material in reminder");
+ await p.evaluate(()=>document.querySelector(".writer").close());
+ await p.locator(".po-list").getByText("Update",{exact:true}).click();
+ await p.getByText(/Use suggested date/).click();
+ await p.getByLabel("Received 1",{exact:true}).fill("4");
+ await p.getByText("Save delivery",{exact:true}).click();
+ await p.getByText("Check received quantity for item 1.",{exact:true}).waitFor();
+ await p.getByLabel("Received 1",{exact:true}).fill("2");
+ await p.getByText("Save delivery",{exact:true}).click();
+ await waitForState(()=>window.deliverySave&&!busy);
+ await p.evaluate(()=>{
+  const v=deliverySave.body;
+  if(!v["Scheduled delivery date"]||v["Balance quantity"]!==1||v.lines[0].Balance!==1||v.Amount!==150||v.files[0].key!=="A")throw Error("Delivery update invalid");
+  window.tmRequest=baseRequest;f={};admin=false;all=live=[v];go("Deliveries");
+  if(document.querySelector(".po-list").innerText.includes("Update"))throw Error("Read-only user can edit a receipt");
+  admin=true;go("Overview")
+ });
+ await p.setViewportSize({width:1280,height:820});
+ console.log("Nested import, search, rate history, print, saved filters, reminder, phone receipts and read-only view verified.");
+
  await p.evaluate(async()=>{
   window.example=letterPackage("<w:p><w:r><w:t>Testing</w:t></w:r></w:p>",false,20);
   window.startFile=async ext=>{
