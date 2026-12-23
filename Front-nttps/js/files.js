@@ -10,8 +10,8 @@ function openFiles(folder="",ids=null){
  f={};go(folder==="Others"?"Others":"Documents");chosenFolder=folder==="Others"?"":folder;selectedUpload=ids;render()
 }
 function fileHeader(h){
- if(admin&&["PR","PO","Estimates","Add files"].includes(view))h.append(btn("PDF import",()=>go("PDF import"),"ink"));
- if(admin&&view!=="Add files"&&view!=="PDF import")h.append(btn("↑ Add files",()=>go("Add files"),"ink"));
+ if(canCreate()&&["PR","PO","Estimates","Add files"].includes(view))h.append(btn("PDF import",()=>go("PDF import"),"ink"));
+ if(canCreate()&&view!=="Add files"&&view!=="PDF import")h.append(btn("↑ Add files",()=>go("Add files"),"ink"));
  const where=filingRoutes[view];
  if(where&&!query){
   const count=live.filter(x=>inFolder(x,where)).length;
@@ -28,7 +28,7 @@ function fileTabs(tabs){
  if(selectedUpload)tabs.append(btn("Latest upload ×",()=>openFiles(),"chosen"))
 }
 function moveDocuments(items){
- const a=items.filter(isDoc);if(!a.length)return notify("Select one or more files.");
+ const a=items.filter(isDoc);if(!a.every(canEditRecord))return notify("Select only files in divisions you can edit.");if(!a.length)return notify("Select one or more files.");
  const destination=opt(uniq([...filingFolders,...live.filter(isDoc).map(x=>x.Folder)]),a.length===1?a[0].Folder:"","Choose destination"),sub=input();
  sub.placeholder="Optional subfolder or equipment";
  modal("Move "+a.length+" file"+(a.length===1?"":"s"),label("Destination",destination),label("Subfolder",sub),E("p","Only the filing location changes. Original files, references and access remain unchanged."),btn("Move files",async()=>{
@@ -38,7 +38,7 @@ function moveDocuments(items){
  },"primary"))
 }
 function fileEmpty(){
- content.append(box("panel empty",E("h2",view==="Others"?"No files awaiting review":"No matching files"),E("p",view==="Others"?"Files without a clear destination appear here.":"Check the folder and filters or add documents to sort them."),row(btn("Show all files",()=>openFiles()),...(admin?[btn("Add files",()=>go("Add files"),"primary")]:[]))))
+ content.append(box("panel empty",E("h2",view==="Others"?"No files awaiting review":"No matching files"),E("p",view==="Others"?"Files without a clear destination appear here.":"Check the folder and filters or add documents to sort them."),row(btn("Show all files",()=>openFiles()),...(canCreate()?[btn("Add files",()=>go("Add files"),"primary")]:[]))))
 }
 let queue=[],running=false,stopAfter=false,scanning=false,queueRender=null;
 function stagedFile(file,path){
@@ -79,13 +79,14 @@ async function dropInput(e){
 }
 async function sendQueue(){
  if(running||scanning)return;
+ const destinationDivision=writeDivision();
  running=true;stopAfter=false;
  try{
   for(let item of queue){
    if(stopAfter)break;if(item.state!=="Ready")continue;
    item.state="Reading";queueRender?.();
    try{
-    const data=new FormData();data.append("folder",item.folder);data.append("filename",item.name);data.append("file",item.file);
+    const data=new FormData();if(!admin)data.append("division",destinationDivision);data.append("folder",item.folder);data.append("filename",item.name);data.append("file",item.file);
     const r=await smart("/intake",{method:"POST",body:data});
     item.state=r.result;item.destination=r.folder;item.id=r.id;item.note=[r.reason,r.method].filter(Boolean).join(" · ");item.file=null
    }catch(err){item.state="Failed";item.note=err.message}
@@ -99,7 +100,8 @@ function fileIntake(){
  choose.setAttribute("aria-label","File picker");folder.setAttribute("aria-label","Folder picker");
  const add=btn("Upload files",()=>choose.click(),"primary"),dirs=btn("Upload folder",()=>folder.click());
  const zone=box("drop-files",E("div","↑","upload-symbol"),E("h2","Drop files or folders here"),E("p","Subfolders are included. Smart Office reads each file and files it in the matching register or a new section."),row(add,dirs),choose,folder,E("small","PDF, Word, Excel, PowerPoint, images, CSV, TXT, ZIP, DWG and DXF · 12 MB per file"));
- const help=box("panel route-note",E("div","AUTOMATIC FILING","cap"),E("h2","Where files go"),E("p","Invoices, advances, PRs, POs, equipment and drawings appear under Files in their registers. Unclear or sensitive matches go to Others."),E("small","Administrator-only uploads. Text extraction runs on the office app server. Legacy Office, CAD and ZIP files use names and paths. Your Windows originals stay unchanged."),row(btn("Documents",()=>openFiles()),btn("Others",()=>openFiles("Others"))));
+ const help=box("panel route-note",E("div","AUTOMATIC FILING","cap"),E("h2","Where files go"),E("p","Invoices, advances, PRs, POs, equipment and drawings appear under Files in their registers. Unclear or sensitive matches go to Others."),E("small","Only upload documents that can be shared with your division. Text extraction runs on the office app server. Legacy Office, CAD and ZIP files use names and paths. Your Windows originals stay unchanged."),row(btn("Documents",()=>openFiles()),btn("Others",()=>openFiles("Others"))));
+ const division=admin?null:divisionPicker();if(division)zone.prepend(division);
  const stats=E("b"),meter=E("progress"),list=box("file-list"),info=E("small"),summary=box("file-overview"),filter=opt(["Ready","Reading","Filed","Failed","Skipped","Duplicate","In recycle bin"],"","All statuses");
  const start=btn("Upload & sort",sendQueue,"primary"),stop=btn("Pause after this file",()=>{stopAfter=true;stop.disabled=true}),retry=btn("Retry failed",()=>{for(let i of queue)if(i.state==="Failed"){i.state="Ready";i.note=""}sendQueue()}),clear=btn("Clear list",()=>{if(queue.some(i=>["Ready","Failed"].includes(i.state))&&!confirm("Remove unfinished files from this list?"))return;queue=[];filter.value="";paint()}),see=btn("View filed documents",()=>openFiles("",new Set(queue.filter(i=>i.state==="Filed").map(i=>i.id))),"ink");
  const work=box("panel file-work",row(stats,filter),meter,info,summary,row(start,stop,retry,see,clear),list);
@@ -112,6 +114,7 @@ function fileIntake(){
   stats.textContent=scanning?"Reading folders…":queue.length?queue.length+" files · "+fileSize(sum(queue,"size")):"No files selected";
   info.textContent=active?"Reading "+active.name+" · Keep this page open.":queue.length?counts.map(([k,v])=>v.length+" "+k.toLowerCase()).join("   ·   "):"Select files, review the list, then choose Upload & sort.";
   meter.max=queue.length||1;meter.value=queue.length-ready.length-(active?1:0);meter.hidden=!queue.length;
+  if(division)division.querySelector("select").disabled=running||recordDivisions.length===1;
   start.disabled=!ready.length||running||scanning;clear.disabled=running||scanning||!queue.length;add.disabled=dirs.disabled=running||scanning;stop.hidden=!running;stop.disabled=stopAfter;
   retry.hidden=!failed.length||running;see.hidden=!filed.length||running;
   summary.replaceChildren(...Object.entries(Object.groupBy(filed,i=>i.destination)).map(([k,v])=>btn(k+" · "+v.length+" ↗",()=>openDestination(k),"chip")));

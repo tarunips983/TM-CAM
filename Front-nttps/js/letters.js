@@ -74,6 +74,7 @@ function splitLetterCell(t,cell){
  return cell
 }
 function openLetter(x,template,makeText,resume=false,source=null){
+ const mayWrite=()=>x.Division?admin||recordDivisions.includes(x.Division):canCreate();
  const existing=!!source||resume&&x.type==="Outward"&&x.Status==="Draft";
  const old=source||(existing?x.Document:null);
  const pop=E("dialog",null,"writer"),canvas=box("paper-space"),paper=box("letter-body"),tools=box("writer-tools"),tabs=box("writer-tabs"),status=E("span"),count=E("span"),hint=E("span"),caption=input(existing?x.Title:template.value+" – "+(x.Title||"Draft"));
@@ -254,10 +255,10 @@ function openLetter(x,template,makeText,resume=false,source=null){
   },{letter:true,landscape:wide})
  }
  async function storeDraft(){
-  if(!admin||saving)return;
+  if(!mayWrite()||saving)return;
   if(!caption.value.trim())return showHint("Give your draft a title first.");
   saving=true;measure();let version=revision;
-  const record={...(editing||{...child(x,"Outward"),Date:today(),Status:"Draft",Division:x.Division||f.Division||"TM&CAM","Sub-division":x["Sub-division"]||f["Sub-division"]||""}),Title:caption.value.trim(),Remarks:paper.innerText,Document:{content:read(),template:template.value,wide,margin,revision:1}};
+  const record={...(editing||{...child(x,"Outward"),Date:today(),Status:"Draft",Division:x.Division||writeDivision(),"Sub-division":x["Sub-division"]||f["Sub-division"]||""}),Title:caption.value.trim(),Remarks:paper.innerText,Document:{content:read(),template:template.value,wide,margin,revision:1}};
   const item=entry(record);
   try{
    if(source){
@@ -283,7 +284,7 @@ function openLetter(x,template,makeText,resume=false,source=null){
   let k=e.key.toLowerCase();
   if(!["s","p","y","z"].includes(k))return;
   e.stopImmediatePropagation();e.preventDefault();
-  if(k==="s")return admin?storeDraft():exportDoc();
+  if(k==="s")return mayWrite()?storeDraft():exportDoc();
   if(k==="p")return preview();
   if(k==="y"||e.shiftKey)travel(redo,undo);else travel(undo,redo)
  }
@@ -305,7 +306,7 @@ function openLetter(x,template,makeText,resume=false,source=null){
   storedTemplate=template.value;editing=null;caption.value=storedTemplate+" – "+(x.Title||"Draft");undo=[];redo=[];fill(storedTemplate==="Blank letter"?"":makeText());dirty=false;measure()
  };
  heading.append(E("b","Letter studio"),caption,tool("Word (.docx)",exportDoc),tool("Print / PDF",preview));
- if(admin)heading.append(tool(source?"Save version":"Save draft",storeDraft,source?"Save as a new file version":"Save draft","primary"));
+ if(mayWrite())heading.append(tool(source?"Save version":"Save draft",storeDraft,source?"Save as a new file version":"Save draft","primary"));
  heading.append(tool("Close",close,"Close editor"));
  for(let k of ["Home","Insert","Table","Layout","Review"])tabs.append(tool(k,()=>tab(k)));
  if(!source)tabs.append(template);else{caption.readOnly=true;caption.value=source.name;tabs.append(E("small","Converted copy · Check layout before issuing. Original retained."))}
@@ -392,4 +393,3 @@ function exportLetterDocx(paper,title,wide,margin,asBlob=false){
  if(asBlob)return letterPackage(blocks(paper),wide,margin);
  download((title||"Office letter").replace(/[\\/:*?"<>|]/g,"-").slice(0,110)+".docx",letterPackage(blocks(paper),wide,margin))
 }
-

@@ -8,11 +8,11 @@ const db={
 };
 const bucket={upload(id,bytes){stored.set(id,bytes);return {error:null}}};
 attachIntake((m,path,fn)=>{assert.equal(m,"post");assert.equal(path,"/intake");endpoint=fn},db,bucket,async req=>req.file);
-async function test(name,folder,source){
+async function test(name,folder,source,division){
  let result;
  const buffer=Buffer.from(source);
- const req={user:{email:"test@example.invalid"},body:{filename:name,folder},file:{buffer,size:buffer.length,originalname:name}};
- await endpoint(req,{json(o){result=o},status(n){throw Error("Status "+n)}});
+ const req={recordDivisions:["Test"],user:{email:"test@example.invalid"},body:{filename:name,folder,division},file:{buffer,size:buffer.length,originalname:name}};
+ await endpoint(req,{json(o){result=o},status(n){throw Error("Status "+n)},sendStatus(n){throw Error("Status "+n)}},!division);
  return result
 }
 const first=await test("report.txt","work","Opening of temporary advance for purchase of pump");
@@ -27,4 +27,10 @@ assert.equal(rows.get(pr.id).body.type,"Documents");
 assert.equal(rows.get(pr.id).body.Division,"");
 assert.equal(rows.get(pr.id).body["Source folder"],"FY");
 assert.equal(stored.size,3);
+const filed=await test("valve.dwg","Drawings","test drawing","Test");
+assert.equal(rows.get(filed.id).body.Division,"Test");
+assert.equal(filed.folder,"Drawings/Valves");
+await assert.rejects(test("document.txt","","example","Other"),/403/);
+assert.deepEqual(await test("report.txt","","Opening of temporary advance for purchase of pump","Test"),{result:"Duplicate"});
+assert.equal(stored.size,4);
 console.log("Real text reader and simulated private storage passed.");

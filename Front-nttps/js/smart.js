@@ -17,6 +17,17 @@ const $=s=>document.querySelector(s), E=(s,t,c)=>{const e=document.createElement
 const today=()=>new Date(Date.now()+19800000).toISOString().slice(0,10),fy=d=>{let y=+d.slice(0,4)-(Number(d.slice(5,7))<4?1:0);return y+"-"+String(y+1).slice(-2)},days=(a,b=today())=>a&&b?Math.floor((Date.parse(b)-Date.parse(a))/86400000):NaN,plus=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10);
 const num=v=>Number(String(v??"").replace(/[₹,\s]/g,""))||0, money=v=>"₹"+num(v).toLocaleString("en-IN",{maximumFractionDigits:2}),sum=(a,k)=>a.reduce((n,x)=>n+num(x[k]),0),norm=v=>String(v??"").trim().toLowerCase(),done=x=>/^(closed|paid|completed|cancelled|adjusted|disposed)$/i.test(x.Status),due=x=>x.type==="PO"?(procurement.delivery(x).open?procurement.delivery(x).d||undefined:undefined):x["Due date"]||x["Revised delivery date"]||x["Scheduled delivery date"]||x["Expiry date"]||x["Adjustment due date"]||x["Payment due date"]||x["Reply due date"]||x["Target date"]||x["Planned completion"]||x["Next maintenance date"]||x["Submission deadline"]||x["Required delivery date"]||x["Expected completion"],late=x=>!done(x)&&days(due(x))>0,name=x=>x.Title||x.Email||x.Ref||x.type;
 let deskAliases=[],all=[],live=[],admin=false,person="",view="Overview",f={},query="",mode="Table",picked=new Set(),focus=null,sort="Date",dir=-1,timeout,busy=false;
+let recordDivisions=[],readDivisions=[],selectedDivision="";
+const canWrite=()=>admin||recordDivisions.length>0;
+const canEditRecord=x=>admin||!!(x&&!x.bin&&recordDivisions.includes(x.Division)&&types.includes(x.type)&&business(x));
+const canCreate=()=>admin||(f.Division?recordDivisions.includes(f.Division):canWrite());
+const writeDivision=()=>admin?f.Division||"TM&CAM":[f.Division,selectedDivision].find(d=>recordDivisions.includes(d))||recordDivisions[0];
+const importTabs=["Add files","PDF import","Excel import"];
+function divisionPicker(){
+ const s=opt(recordDivisions,writeDivision());s.remove(0);s.disabled=recordDivisions.length===1;
+ s.onchange=()=>{selectedDivision=s.value};
+ return label("Save to division",s)
+}
 const content=$("#content"),dialog=$("dialog"),article=$("article"),smart=(url="",params={})=>tmRequest("/smart"+url,params).then(r=>r.json()),post=(url,data)=>smart(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
 function notify(t){if(dialog.open){$("#top small").textContent=t;return}clearTimeout(timeout);$("#toast").textContent=t;timeout=setTimeout(()=>$("#toast").textContent="",5500)}
 function modal(title,...parts){$("#top").replaceChildren(E("h2",title),E("small","","bad"),btn("Close",()=>dialog.close()));article.replaceChildren(...parts);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;return article}
@@ -39,7 +50,9 @@ function legacy(data){
 }
 async function refresh(){
  try{
- const s=await smart();admin=s.admin;person=s.name;plans.setup(s);let rows=s.rows.map(unpack),ids=new Set(rows.map(x=>x._id));
+ const s=await smart();admin=s.admin;person=s.name;plans.setup(s);readDivisions=s.allowed||[];
+ if(!canWrite()&&importTabs.includes(view))view="Master work";
+ let rows=s.rows.map(unpack),ids=new Set(rows.map(x=>x._id));
  const failed=[];
  if(admin){const read=async p=>{try{let result=await (await tmRequest(p)).json();if(Array.isArray(result))return result}catch{}failed.push(p);return []};
  const data=await Promise.all(["/records","/estimates","/work-actions","/excel-register"].map(read));
@@ -51,7 +64,8 @@ async function refresh(){
 }
 
 const business=x=>!["Access","Settings"].includes(x.type),find=id=>all.find(x=>x._id===id),matches=(x,q)=>{if(!q)return true;let text=norm(JSON.stringify(x));return q.split("|").some(group=>norm(group).split(/\s+/).every(w=>text.includes(w)||deskAliases.some(a=>norm(a.Title)===w&&a.Options&&text.includes(norm(a.Options)))))};
-function go(t,fn=null){resetDesk();chosenFolder="";favoriteOnly=false;selectedUpload=null;if(["Notes","Access","Documents","Others","Add files","PDF import"].includes(t))f={};view=t;focus=fn;mode=matchMedia("(max-width:650px)").matches?"Cards":"Table";query="";$("#search").value="";$("aside").classList.remove("open");picked.clear();for(let k of ["Status","Equipment","Owner","Vendor","PR number","PO number"])delete f[k];render();scrollTo(0,0);if(t==="Notes"&&!admin)refresh()}
+function go(t,fn=null){resetDesk();chosenFolder="";favoriteOnly=false;selectedUpload=null;if(importTabs.includes(t)&&canCreate())selectedDivision=writeDivision();
+ if(["Notes","Access","Documents","Others",...importTabs].includes(t))f={};view=t;focus=fn;mode=matchMedia("(max-width:650px)").matches?"Cards":"Table";query="";$("#search").value="";$("aside").classList.remove("open");picked.clear();for(let k of ["Status","Equipment","Owner","Vendor","PR number","PO number"])delete f[k];render();scrollTo(0,0);if(t==="Notes"&&!admin)refresh()}
 function filtered(){return sortRows((view==="Recycle bin"?all.filter(x=>x.bin):live).filter(x=>{
  if(view==="Access"||view==="Settings")return x.type===view&&matches(x,query);
  if(!query&&view==="Others"&&!inFolder(x,"Others"))return false;
@@ -63,14 +77,14 @@ function filtered(){return sortRows((view==="Recycle bin"?all.filter(x=>x.bin):l
 }))}
 function render(){
  const nav=$("nav"),scroll=nav.scrollTop;nav.replaceChildren();
- for(const [g,ts] of Object.entries(groups)){nav.append(E("small",g));for(let t of ts)if(t==="Access"?plans.owner():admin||!["PDF import","Add files","Excel import","Recycle bin","History","Settings"].includes(t)){const b=btn(t,()=>go(t),view===t?"active":"");b.setAttribute("data-tab",t);if(view===t)b.setAttribute("aria-current","page");nav.append(b)}}fileSections(nav);nav.scrollTop=scroll;
+ for(const [g,ts] of Object.entries(groups)){nav.append(E("small",g));for(let t of ts)if(t==="Access"?plans.owner():admin||(!["Recycle bin","History","Settings"].includes(t)&&(!importTabs.includes(t)||canWrite()))){const b=btn(t,()=>go(t),view===t?"active":"");b.setAttribute("data-tab",t);if(view===t)b.setAttribute("aria-current","page");nav.append(b)}}fileSections(nav);nav.scrollTop=scroll;
  const title=query?"Search results":view==="Documents"&&chosenFolder?chosenFolder:view,h=$("#heading");h.replaceChildren(box("",E("div",view==="Access"?"Owner only":(f.Division||"All divisions")+"   /   "+(f["Sub-division"]||"All sub-divisions"),"cap"),E("h1",title)),btn("Refresh",refresh));
  if(view==="Overview"&&!query)h.append(btn("Print summary",summaryReport));if(!["Access","Notes","Templates","Add files","PDF import","Settings","History","Excel import"].includes(view))h.append(btn("Filters",()=>document.body.classList.toggle("filter-open"),"mobile-filters"));
  if(view!=="Access")fileHeader(h);
- if(admin&&![...procurement.tabs,"Access","Notes","Templates","Others","Add files","Documents","PDF import"].includes(view))h.append(btn("+ New "+({Indents:"indent",Estimates:"estimate","Master work":"work",Actions:"action",Invoices:"invoice",Meetings:"meeting",Documents:"document"}[view]||(types.includes(view)?view:"work")),()=>edit({type:types.includes(view)?view:"Master work"}),"primary"));
+ if(canCreate()&&![...procurement.tabs,"Access","Notes","Templates","Others","Add files","Documents","PDF import"].includes(view))h.append(btn("+ New "+({Indents:"indent",Estimates:"estimate","Master work":"work",Actions:"action",Invoices:"invoice",Meetings:"meeting",Documents:"document"}[view]||(types.includes(view)?view:"work")),()=>edit({type:types.includes(view)?view:"Master work"}),"primary"));
  const filters=$("#filters");filters.replaceChildren();if(!["Notes","Settings","Access","History","Templates","Excel import","Add files","PDF import"].includes(view)){
  for(let k of ["Division","Sub-division","FY"]){
- let s=opt([...({"Division":["TM&CAM"],"Sub-division":["Water System","Unassigned","SD-I","SD-II","SD-III","SD-IV"],FY:Array.from({length:6},(_,i)=>fy((+today().slice(0,4)-2+i)+"-04-01"))})[k],...values(k)],f[k],"All "+(k==="FY"?"financial years":k.toLowerCase()+"s"));s.title=k;s.setAttribute("aria-label",k);s.onchange=()=>{deskPosition=0;f[k]=s.value;render()};filters.append(s)}
+ let s=opt([...({"Division":admin?["TM&CAM"]:uniq([...recordDivisions,...readDivisions]),"Sub-division":["Water System","Unassigned","SD-I","SD-II","SD-III","SD-IV"],FY:Array.from({length:6},(_,i)=>fy((+today().slice(0,4)-2+i)+"-04-01"))})[k],...values(k)],f[k],"All "+(k==="FY"?"financial years":k.toLowerCase()+"s"));s.title=k;s.setAttribute("aria-label",k);s.onchange=()=>{deskPosition=0;f[k]=s.value;render()};filters.append(s)}
  filters.append(btn("More filters",()=>{let controls={};let g=box("fields");for(let k of ["Section","Unit","Equipment","Owner","PR number","PO number","Vendor","Status","From","To"]){let s=controls[k]=["From","To"].includes(k)?input(f[k],"date"):opt(values(k),f[k],"Any");g.append(label(k,s))}modal("Filter work",g,btn("Apply filters",()=>{for(let k in controls)f[k]=controls[k].value;dialog.close();deskPosition=0;render()},"primary"))}),btn("Reset all",()=>{f={};go(view==="Overview"?"Overview":types.includes(view)||procurement.tabs.includes(view)?view:"Master work")}),btn("Saved views",saved));for(let [k,v] of Object.entries(f))if(v&&!["Division","Sub-division","FY"].includes(k))filters.append(btn(k+" · "+v+" ×",()=>{delete f[k];render()},"chip"))
  }
  draw()
@@ -81,8 +95,8 @@ function draw(){
  if(view==="Notes")return plans.board();
  if(view==="Access")return plans.users();
  if(procurement.tabs.includes(view))return procurement.screen(a);
- if(view==="PDF import"&&admin)return pdfImport.screen();
- if(view==="Add files"&&admin)return fileIntake();
+ if(view==="PDF import"&&canWrite())return pdfImport.screen();
+ if(view==="Add files"&&canWrite())return fileIntake();
  if(view==="Drawings")drawingBar(a);
  if(view==="Shutdown"||view==="Spares"||view==="Advances"||view==="Budget"||view==="Invoices"||view==="AMC"||view==="Actions")reportBar(a.filter(x=>!isDoc(x)));
  if(view==="Overview"){
@@ -93,7 +107,7 @@ function draw(){
  return dashboard(a)
  }
  if(view==="Templates")return templates();
- if(view==="Excel import")return excel();
+ if(view==="Excel import"&&canWrite())return excel();
  if(view==="History")return batches();
  }
  if(!prepareGrid(a,row()))return;
@@ -161,12 +175,13 @@ function validate(x){
  if(x.Amount&&!Number.isFinite(Number(String(x.Amount).replace(/[₹,\s]/g,""))))throw Error("Enter a numeric amount.");
  return calculate(x)
 }
-const upload=async(file,url="/attachment")=>{let data=new FormData();data.append("file",file);return smart(url,{method:"POST",body:data})};
+const upload=async(file,url="/attachment",division=writeDivision())=>{let data=new FormData();if(!admin){data.append("division",division);data.append("filename",file.name)}data.append("file",file);return smart(url,{method:"POST",body:data})};
 function edit(seed){
  if(seed.type==="Access")return plans.grant(seed);
+ if(!admin&&(!canWrite()||seed._id&&!canEditRecord(seed)||!types.includes(seed.type)||!business(seed)))return notify("You have read-only access here.");
  const x=structuredClone(seed),t=x.type,isNew=!x._id,routeMap={...flows};for(let r of settings("Workflow"))if(r.Title&&r.Options)routeMap[r.Title]=r.Options;
  const opts={Category:categories[t],Status:uniq([...lists[11],"Pending","Active","Approved","Closed","Paid","Adjusted","Awaiting approval","Awaiting sanction","In progress","Disposed","Expired","Inactive"]),Priority:["Normal","High","Critical","Low"],Unit:["Unit 8"],Division:["TM&CAM"],"Sub-division":["Water System","SD-I","SD-II","SD-III","SD-IV"],Equipment:[...categories.Equipment,...live.filter(a=>a.type==="Equipment").map(name)],Route:Object.keys(routeMap),Stage:Object.values(routeMap).flatMap(s=>s.split("|")),FY:values("FY"),"Technical compliance":["Yes","No"],"Budget head":values("Budget head")};
- let defaults={Division:f.Division||"TM&CAM","Sub-division":f["Sub-division"]==="Unassigned"?"":f["Sub-division"]||"Water System",Unit:"Unit 8",Date:today(),FY:f.FY||fy(today()),Status:t==="Access"?"Inactive":"Pending","Pending since":today(),Owner:f.Owner,Section:f.Section};
+ let defaults={Division:writeDivision(),"Sub-division":f["Sub-division"]==="Unassigned"?"":f["Sub-division"]||"Water System",Unit:"Unit 8",Date:today(),FY:f.FY||fy(today()),Status:t==="Access"?"Inactive":"Pending","Pending since":today(),Owner:f.Owner,Section:f.Section};
  let form=E("form"),g=box("fields"),more=box("fields"),controls={},keys=fields(t);
  form.append(g);
  if(t==="Settings")form.append(E("p","Use Parent for hierarchy. Workflow options use | between stages. Abbreviation options contain the expanded phrase."));
@@ -181,10 +196,13 @@ function edit(seed){
  for(let k of keys){
  let value=x[k]??(isNew?defaults[k]:"")??"",multi=/description|scope|remarks|details|evidence|specification|justification|necessity|observations|action items|procedure|discussion|decisions|solutions|errors|agenda|reason|purpose/i.test(k),e=input(value,multi?"area":t==="Failures"&&["Failure date and time","Restoration date"].includes(k)?"datetime-local":dateField(k)?"date":k==="Email"?"email":"text");
  if(e.type==="date"&&value&&!e.value)e=input(value);
+ if(!admin&&k==="Division"){
+  e=opt(recordDivisions,recordDivisions.includes(value)?value:writeDivision());e.remove(0);e.disabled=!isNew||recordDivisions.length===1;e.required=true
+ }
  controls[k]=e;let display=k==="Ref"?t+" number / reference":k==="Amount"?"Amount (₹)":k==="Options"?"Options / stages":k;
  let l=label(display,e);
  let a=uniq([...(opts[k]||[]),...settings(({Division:"Divisions",Unit:"Units","Sub-division":"Sub-Divisions",Section:"Sections",Owner:"Employees",FY:"Financial years",Equipment:"Equipment groups","Pending with":"Approval authorities"})[k]).map(name),...(["Owner","Section","Work ID","Vendor","PR number","PO number","Equipment","Division","Sub-division","Folder","Pending with"].includes(k)?values(k):[])]);
- if(a.length){let dl=E("datalist");dl.id="options"+keys.indexOf(k);for(let v of a)dl.append(new Option(v,v));l.append(dl);e.setAttribute("list",dl.id)}
+ if(a.length&&(admin||k!=="Division")){let dl=E("datalist");dl.id="options"+keys.indexOf(k);for(let v of a)dl.append(new Option(v,v));l.append(dl);e.setAttribute("list",dl.id)}
  if(k==="Title"||k==="Email")e.required=true;if(x._v&&["PR","PO"].includes(t)&&["Ref",refKey(t)].includes(k))e.readOnly=true;if(multi||k==="Title")l.className="wide";
  (base.includes(k)?g:more).append(l)}
  if(refKey(t)&&controls.Ref&&controls[refKey(t)]){let k=refKey(t);controls.Ref.onchange=()=>controls[k].value=controls.Ref.value;controls[k].onchange=()=>controls.Ref.value=controls[k].value}
@@ -205,7 +223,7 @@ function edit(seed){
  if(isNew&&["PR","PO"].includes(t))x._id=recordId(t,keyOf(x));
  if(t==="Indents"&&live.some(y=>["Indents","PO"].includes(y.type)&&!done(y)&&x._id!==y._id&&((x["Material code"]&&x["Material code"]===y["Material code"])||norm(name(y))===norm(x.Title)))&&!confirm("Similar pending requirement or order found. Continue?"))return;
  if(seed.Stage!==x.Stage&&seed._id&&x.Stage)x["Pending since"]=today();
- if(files.files.length){if(t==="Documents"&&x.files?.length&&confirm("Replace the current files? Previous versions remain in History."))x.files=[];x.files=[...(x.files||[])];for(let file of files.files)x.files.push(await upload(file));files.value=""}
+ if(files.files.length){if(admin&&t==="Documents"&&x.files?.length&&confirm("Replace the current files? Previous versions remain in History."))x.files=[];x.files=[...(x.files||[])];for(let file of files.files)x.files.push(await upload(file,"/attachment",x.Division));files.value=""}
  await save([x])
  }catch(e){notify(e.message)}finally{submit.disabled=false}};
  modal((isNew?"New ":"Edit ")+t,form);update()
@@ -218,20 +236,21 @@ function detail(x){
  const links=live.filter(y=>linked(x,y)),tools=row(),panel=modal(x.type+" · "+name(x),tools);
  if(x._source==="Classic")panel.append(E("p","Classic register · Saving creates a version in Smart Office. It takes precedence here and does not modify the original."));
  if(admin&&x.bin){tools.append(btn("Restore",()=>{try{save([validate({...x,bin:false})])}catch(e){notify(e.message)}}));return}
- if(admin){
- tools.append(btn("Edit",()=>edit(x),"primary"),btn("Copy",()=>{let y={...x,_id:null,_v:0,Ref:"",Date:today(),Status:"Draft",FY:fy(today()),files:[]};if(refKey(x.type))y[refKey(x.type)]="";if(x.type==="AMC")Object.assign(y,{"Amount paid":"","Bills paid":"","Expiry date":"","Commencement date":"","Contract number":"","Balance amount":"","Contract utilization percentage":""});edit(y)}),btn("History",()=>historyFor(x)),btn("Recycle",()=>{if(confirm("Move to recycle bin?"))save([{...x,bin:true}])}));
+ if(canEditRecord(x)){
+ tools.append(btn("Edit",()=>edit(x),"primary"),btn("Copy",()=>{let y={...x,_id:null,_v:0,Ref:"",Date:today(),Status:"Draft",FY:fy(today()),files:[]};if(refKey(x.type))y[refKey(x.type)]="";if(x.type==="AMC")Object.assign(y,{"Amount paid":"","Bills paid":"","Expiry date":"","Commencement date":"","Contract number":"","Balance amount":"","Contract utilization percentage":""});edit(y)}));
+ if(admin)tools.append(btn("History",()=>historyFor(x)),btn("Recycle",()=>{if(confirm("Move to recycle bin?"))save([{...x,bin:true}])}));
  if(business(x)){let s=opt(types.filter(t=>!["Access","Settings"].includes(t)),"","Create linked…");s.onchange=()=>{if(s.value)edit(child(x,s.value))};tools.append(s)}
- if(x.type==="Documents"&&x.Category!=="Folder")tools.append(btn("Duplicate document",()=>edit({...x,_id:null,_v:0,Ref:"",Title:"Copy of "+x.Title})));
+ if(admin&&x.type==="Documents"&&x.Category!=="Folder")tools.append(btn("Duplicate document",()=>edit({...x,_id:null,_v:0,Ref:"",Title:"Copy of "+x.Title})));
  if(x.type==="Meetings"){tools.append(btn("Assign points",()=>{let tasks=uniq((x["Action items"]||"").split("\n").map(v=>v.trim())).filter(v=>!links.some(y=>y.parent===x._id&&y.Title===v)).map(Title=>({...child(x,"Actions"),Title,Status:"Pending","Due date":x["Target date"]}));if(tasks.length&&confirm("Create "+tasks.length+" assigned actions?"))save(tasks);else if(!tasks.length)notify("No new points. Use one action per line.")}),btn("Next meeting",()=>edit({...child(x,"Meetings"),"Action items":links.filter(y=>y.type==="Actions"&&!done(y)).map(name).join("\n")})))}
  if(x.type==="Maintenance"&&x["Next maintenance date"])tools.append(btn("Schedule next",()=>edit({...child(x,"Maintenance"),Category:x.Category,"Due date":x["Next maintenance date"],"Interval days":x["Interval days"]})));
  }
- if(x.type==="PO"&&!x.bin&&admin&&x._source!=="Linked")tools.append(btn("Update delivery",()=>procurement.update(x),"ink"));
+ if(x.type==="PO"&&!x.bin&&canEditRecord(x)&&x._source!=="Linked")tools.append(btn("Update delivery",()=>procurement.update(x),"ink"));
  if(x.type==="Workflow")workflowBar(x,panel);
  if(business(x)){let printAction=btn("Print / PDF",()=>recordReport(x,links),"ink");printAction.setAttribute("data-print","");if(x.type==="Outward"&&x.Status==="Draft")tools.append(btn("Open draft",()=>templates(x,true),"primary"));tools.append(btn("Draft letter",()=>templates(x)),printAction)}
  if(x["Pending since"]&&!done(x))panel.append(E("p",days(x["Pending since"])+" days pending · "+(x["Pending with"]||x.Owner||"Unassigned")));
  if(x["Progress %"]){let p=E("progress");p.max=100;p.value=num(x["Progress %"]);panel.append(p)}
- if(isDoc(x)&&admin)tools.append(btn("Move file",()=>moveDocuments([x])));
- if(x.type==="Documents"&&admin)tools.append(btn(x.Favorite==="Yes"?"Unfavorite":"Favorite",()=>save([{...x,Favorite:x.Favorite==="Yes"?"No":"Yes"}])));if(["PR","PO","Indents","Spares","Estimates"].includes(x.type)){let peers=similar(x);if(peers.length)panel.append(btn("Compare matching purchases · "+peers.length,()=>compare([x,...peers])))}
+ if(isDoc(x)&&canEditRecord(x))tools.append(btn("Move file",()=>moveDocuments([x])));
+ if(x.type==="Documents"&&canEditRecord(x))tools.append(btn(x.Favorite==="Yes"?"Unfavorite":"Favorite",()=>save([{...x,Favorite:x.Favorite==="Yes"?"No":"Yes"}])));if(["PR","PO","Indents","Spares","Estimates"].includes(x.type)){let peers=similar(x);if(peers.length)panel.append(btn("Compare matching purchases · "+peers.length,()=>compare([x,...peers])))}
  if(x.type==="Equipment"){let failures=links.filter(y=>y.type==="Failures");panel.append(E("h3","Equipment passport"),E("p",failures.length+" failures · Repair costs "+money(sum(links.filter(y=>["Failures","Maintenance"].includes(y.type)),"Maintenance cost"))),E("p",failures.length&&failures.every(y=>Number.isFinite(y.Downtime)&&num(y["Operating hours"])>0)?"MTTR "+(sum(failures,"Downtime")/failures.length).toFixed(2)+" h · MTBF "+(sum(failures,"Operating hours")/failures.length).toFixed(2)+" h":"Reliability unavailable. Record downtime and operating hours since the prior failure for each incident."))}
  if(x.type==="Budget")panel.append(E("b","Utilization "+(x["Utilization percentage"]??"—")+"%",num(x["Utilization percentage"])>=num((x["Alert thresholds"]||"75,90,100").split(",")[0])?"bad":"good"));
  if(x.type==="Estimates")panel.append(E("p",words(num(x.Amount))));
@@ -322,6 +341,11 @@ function prepare(plans,source){
  if(!old&&!x.Title)x.Title=x.Equipment||x.Purpose||x["Material description"]||x.Ref;
  if(!old&&!x.Title)throw Error("Missing title");
  if(old&&x.Division&&old.Division&&norm(old.Division)!==norm(x.Division))throw Error("Division conflict · edit separately");
+ if(!admin){
+  if(old&&!canEditRecord(old))throw Error("Read-only division");
+  x.Division=x.Division||old?.Division||writeDivision();
+  if(!recordDivisions.includes(x.Division))throw Error("No edit access for "+x.Division)
+ }
  let result={...old,...x};if(x["Sub-division"]&&old?.["Sub-division"]&&norm(old["Sub-division"])!==norm(x["Sub-division"]))throw Error("Sub-division conflict");
  if(item){result.lines=structuredClone(old?.lines||[]);let existing=result.lines.find(y=>norm(y.Item)===norm(lineKey));if(!existing)result.lines.push(existing={});Object.assign(existing,Object.fromEntries(Object.entries(item).filter(([k,v])=>v)))}
  validate(result);
@@ -337,7 +361,7 @@ function prepare(plans,source){
  return review
 }
 function excel(){
- let file=input("","file");file.accept=".xlsx";let area=box("");content.append(box("panel",E("h2","Review workbook"),E("p","Choose an authorized .xlsx file up to 12 MB and 10,000 rows. Review each sheet, mapped columns and changes before saving. Blank cells never replace saved values."),file),area);
+ let file=input("","file");file.accept=".xlsx";let area=box("");content.append(box("panel",E("h2","Review workbook"),...(admin?[]:[divisionPicker()]),E("p","Choose an authorized .xlsx file up to 12 MB and 10,000 rows. Review each sheet, mapped columns and changes before saving. Blank cells never replace saved values."),file),area);
  file.onchange=async()=>{if(!file.files[0])return;area.textContent="Reading workbook…";try{
  const source=file.files[0].name,plans=(await upload(file.files[0],"/preview")).map(guess);area.replaceChildren();
  for(let plan of plans){
@@ -369,7 +393,7 @@ function workflowBar(x,panel){
  if(!path)return;
  let steps=path.split("|"),i=steps.indexOf(x.Stage),p=E("progress");p.max=steps.length;p.value=i+1;
  panel.append(E("h3",x.Route+" · "+(i+1)+" of "+steps.length),p,E("p",steps.join(" → ")));
- if(admin){
+ if(canEditRecord(x)){
  let move=row();for(let action of ["Next stage","Returned","Resubmitted","On Hold","Reopened","Cancelled"]){
  if(action==="Next stage"&&i+1>=steps.length)continue;
  move.append(btn(action,()=>edit({...x,Stage:action==="Next stage"?steps[i+1]:x.Stage,Status:action==="Next stage"?"In progress":action,Reason:"","Pending since":today(),"Received date":today(),"Forwarded date":""})))
@@ -429,6 +453,6 @@ $("#menu").onclick=()=>$("aside").classList.toggle("open");$("#assist").onclick=
 $("#search").oninput=e=>{resetDesk();query=e.target.value;focus=null;picked.clear();if(query&&["Settings","Access","Recycle bin","Notes"].includes(view))view="Master work";render()};
 deskStart();
 window.addEventListener("beforeunload",protectQueue);
-window.addEventListener("focus",()=>{if(view==="Notes"&&!admin&&!busy&&!query&&!document.querySelector("dialog[open]"))refresh()});
+window.addEventListener("focus",()=>{if(!admin&&!importTabs.includes(view)&&!busy&&!query&&!document.querySelector("dialog[open]"))refresh()});
 if(!localStorage.getItem("adminToken"))location.replace("login.html?redirect=smart.html");else refresh();
 setInterval(()=>{if(!document.hidden&&!dialog.open&&!document.querySelector(".writer[open]")&&!busy&&view==="Overview"&&!query)refresh()},60000);

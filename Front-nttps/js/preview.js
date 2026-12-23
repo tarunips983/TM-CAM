@@ -17,9 +17,9 @@ function versionWriter(file,filename){
  let key=file.key;
  return async(x,blob)=>{
   const original=x.files.find(f=>f.key===key&&!f.archived);
-  if(!original||!admin||x.bin||find(x._id)?._v!==x._v)throw Error("This record changed. Reopen it before saving.");
+  if(!original||!canEditRecord(x)||x.bin||find(x._id)?._v!==x._v)throw Error("This record changed. Reopen it before saving.");
   if(!blob.size||blob.size>12582912)throw Error("A saved version must be between 1 byte and 12 MB.");
-  const next={...await upload(new File([blob],filename)),name:filename};
+  const next=await upload(new File([blob],filename),"/attachment",x.Division);if(admin)next.name=filename;
   const changed={...x,files:[...x.files.map(f=>f===original?next:f),{...original,archived:true,revision:x._v}]};
   if(isDoc(x)&&original===x.files[0]){
    if(x.Title===original.name)changed.Title=filename;
@@ -33,7 +33,7 @@ function versionWriter(file,filename){
 async function viewFile(x,file,localFile=null){
  const pop=E("dialog",null,"file-viewer"),stage=box("file-stage"),bar=box("file-bar"),note=E("small","Opening private file…"),heading=E("b",file.name);
  let state={dirty:false,saving:false},dispose=()=>{},source=x;
- const editable=!localFile&&admin&&!x.bin&&!file.archived;
+ const editable=!localFile&&canEditRecord(x)&&!x.bin&&!file.archived;
  function close(){if(state.saving||state.dirty&&!confirm("Discard unsaved changes?"))return false;pop.close();return true}
  const protect=e=>{if(state.dirty||state.saving){e.preventDefault();e.returnValue=""}};
  window.addEventListener("beforeunload",protect);

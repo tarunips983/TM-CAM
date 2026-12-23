@@ -23,11 +23,13 @@ const pdfImport=(()=>{
  function status(j,state,message=""){j.state=state;j.message=message;paint()}
  async function fileOnly(j){
   const form=new FormData();
+  if(!admin)form.append("division",j.division);
   form.append("folder",j.folderPath||"");
   form.append("filename",j.file.name);if(j.destination)form.append("destination",j.destination);
   form.append("file",j.file);
   status(j,"Saving","Filing supporting document");
   const r=await smart("/intake",{method:"POST",body:form});
+  if(!r.id&&r.result==="Duplicate")return status(j,"Already exists","Skipped · duplicate file");
   if(!r.id||!r.result)throw Error("Filing could not be confirmed.");
   j.id=r.id;j.folder=r.folder||"Others";j.record={type:"Documents",Title:j.folder};
   status(j,r.result==="Filed"?"Filed":"Already exists",r.result==="Filed"?"Attached in "+j.folder:r.result+" · "+j.folder)
@@ -44,7 +46,9 @@ const pdfImport=(()=>{
     if(j.destination)return await fileOnly(j)
    }
    const x=j.record;
+   if(!admin&&!x.Division)x.Division=j.division;
    status(j,"Checking");
+   if(!admin&&!recordDivisions.includes(x.Division))return status(j,"Review","Detected division "+x.Division+" is outside your edit access. Check the document and select the correct division.");
    if(!j.confirmed&&j.warnings?.some(w=>/Multiple|Select the register|Confirm the document type/.test(w)))return status(j,"Review",j.warnings.join(" "));
    const prior=existing(x),same=jobs.find(y=>y!==j&&y.state==="Saved"&&key(y.record)===key(x));
    if(prior||same){
@@ -76,7 +80,8 @@ const pdfImport=(()=>{
   if(active||scanningDrop)return;
   active=true;pause=false;paint();
   try{
-   for(const j of single?[single]:jobs){if(pause)break;if(j.state==="Queued")await process(j)}
+   const target=writeDivision();
+   for(const j of single?[single]:jobs){if(pause)break;if(j.state==="Queued"){j.division=target;await process(j)}}
   }finally{
    if(jobs.some(j=>j.state==="Saved"||j.state==="Filed"))await refresh();
    active=false;paint()
@@ -115,6 +120,7 @@ const pdfImport=(()=>{
    const po=type.value==="PO";
    form.replaceChildren(label("Register",type));
    for(const k of po?poFields:[...common,"Estimate number","Necessity of work","Brief description"]){
+    if(k==="Division"&&!admin&&!controls[k])controls[k]=opt(recordDivisions,recordDivisions.includes(x.Division)?x.Division:"","Choose division");
     const c=controls[k]??=input(x[k]??"",k==="Date"||k==="Scheduled delivery date"?"date":k==="Amount"?"number":["Title","Material details","Delivery period","Payment terms","GST terms","Warranty","Necessity of work","Brief description"].includes(k)?"area":"text");
     if(k==="Amount")c.step="0.01";
     const l=label((po?labels:{Title:"Name of work",Date:"Document date",Amount:"Amount (₹)"})[k]||k,c);
@@ -133,6 +139,7 @@ const pdfImport=(()=>{
    const copy={...x,type:type.value};
    for(const [k,c] of Object.entries(controls))if(form.contains(c))copy[k]=c.value.trim();
    const invalid=msg=>{error.textContent=msg;dialog.scrollTop=0};
+   if(!admin&&!recordDivisions.includes(copy.Division))return invalid("Select a division you can edit.");
    copy.Ref=copy.type==="Estimates"?copy["Estimate number"]:copy[copy.type+" number"];
    if(copy.type==="PR")delete copy["PO number"];
    if(copy.type==="PO"){
@@ -167,6 +174,7 @@ const pdfImport=(()=>{
   for(const el of [picker,folder])el.onchange=()=>{add(el.files);el.value=""};
   const choose=btn("Choose files",()=>picker.click(),"primary"),directory=btn("Choose folder",()=>folder.click());
   const drop=box("drop-files",E("div","PDF","pdf-symbol"),E("h2","Drop files or folders here"),E("p","PRs, estimates and POs become register entries. Drawings, invoices and other supporting files go to their matching tabs."),row(choose,directory),picker,folder,E("small","12 MB per file · Includes subfolders and every PDF page"));
+  const division=admin?null:divisionPicker();if(division)drop.prepend(division);
   drop.ondragover=e=>{e.preventDefault();drop.classList.add("dragging")};drop.ondragleave=()=>drop.classList.remove("dragging");
   drop.ondrop=async e=>{
    e.preventDefault();drop.classList.remove("dragging");
@@ -191,6 +199,7 @@ const pdfImport=(()=>{
    if(!panel.isConnected)return;
    const done=jobs.filter(j=>!queueState.includes(j.state)).length;
    summary.textContent=scanningDrop?"Reading folders…":jobs.length?done+" of "+jobs.length+" processed":"No files selected";
+   if(division)division.querySelector("select").disabled=active||recordDivisions.length===1;
    inspect.disabled=choose.disabled=directory.disabled=clear.disabled=active||scanningDrop;submit.disabled=active||scanningDrop||!jobs.some(j=>j.state==="Queued");
    retry.hidden=active||scanningDrop||!jobs.some(j=>j.state==="Failed");stop.hidden=!active;stop.disabled=pause;
    meter.max=jobs.length||1;meter.value=done;

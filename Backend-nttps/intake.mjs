@@ -17,12 +17,14 @@ function inspect(bytes,ext){
  })
 }
 export function attachIntake(route,db,bucket,read){
- route("post","/intake",async(req,res)=>{
+ route("post","/intake",async(req,res,admin)=>{
   if(readers>=2)return res.status(429).json({message:"File reader busy. Retry shortly."});
   readers++;
   try{
    let file;
    try{file=await read(req,res)}catch{return res.status(413).json({message:"Choose a file up to 12 MB."})}
+   const division=admin?"":req.body.division;
+   if(!admin&&!req.recordDivisions?.includes(division))return res.sendStatus(403);
    if(!file?.size)return res.status(400).json({message:"Empty file."});
    const name=String(req.body.filename||file.originalname).normalize("NFC").split(/[\\/]/).pop().replace(/[\x00-\x1f]/g,"").trim();
    if(!/\.(pdf|docx?|xlsx?|pptx?|png|jpe?g|webp|zip|dwg|dxf|txt|csv)$/i.test(name)||name.length>255)return res.status(415).json({message:"Unsupported file type or name."});
@@ -32,12 +34,14 @@ export function attachIntake(route,db,bucket,read){
    const lookup=()=>db.from("tmcam_smart_current").select("body").eq("id",id).maybeSingle();
    const {data:old,error}=await lookup();
    if(error)throw error;
-   if(old)return res.json({id,result:old.body.bin?"In recycle bin":"Duplicate",folder:old.body.Folder});
+   const duplicate=b=>!admin&&(b.bin||b.Division!==division)?{result:"Duplicate"}:{id,result:b.bin?"In recycle bin":"Duplicate",folder:b.Folder};
+   if(old)return res.json(duplicate(old.body));
    const {text="",method="Name and path only"}=await inspect(file.buffer,ext);
    const fields=classify(name,folder,text,req.body.destination);
+   if(!admin&&/administrator review/i.test(fields["Filed by"]))return res.status(422).json({message:"Possible private document. Ask the owner to review this file."});
    const date=new Date(Date.now()+19800000).toISOString().slice(0,10);
    const key=randomUUID();
-   const body={type:"Documents",Category:"File",Title:name,Date:date,Status:"Filed",Division:"","Sub-division":"","Source folder":folder,"Document type":ext.toUpperCase(),"Read method":method,Source:"Add files",...fields,files:[{key,name,size:file.size}]};
+   const body={type:"Documents",Category:"File",Title:name,Date:date,Status:"Filed",Division:division,"Sub-division":"","Source folder":folder,"Document type":ext.toUpperCase(),"Read method":method,Source:"Add files",...fields,files:[{key,name,size:file.size}]};
    const upload=await bucket.upload(key,file.buffer,{contentType:"application/octet-stream"});
    if(upload.error)return res.status(503).json({message:"Private storage unavailable. Check storage capacity and retry."});
    const saved=await db.rpc("tmcam_save_batch",{entries:[{id,version:0,body}],editor:req.user.email});
@@ -46,7 +50,7 @@ export function attachIntake(route,db,bucket,read){
     if(verify.error)throw verify.error;
     if(verify.data?.body.files?.[0]?.key!==key){
      await bucket.remove([key]);
-     if(verify.data)return res.json({id,result:"Duplicate",folder:verify.data.body.Folder});
+     if(verify.data)return res.json(duplicate(verify.data.body));
      throw saved.error
     }
    }
@@ -54,4 +58,3 @@ export function attachIntake(route,db,bucket,read){
   }finally{readers--}
  })
 }
-

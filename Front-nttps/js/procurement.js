@@ -141,7 +141,7 @@ const procurement=(()=>{
    }else{
     a=box("",E("b",i.state,i.state==="Overdue"?"bad":i.state==="Received"?"good":""),E("small",i.state==="Overdue"?pretty(i.d)+" · "+i.delta+" days late":i.d?pretty(i.d):suggested(x)?"Verify "+pretty(suggested(x)):"No deadline set"));
     b=box("",E("b",x.Amount!=null&&x.Amount!==""?money(x.Amount):"—"),E("small",x._source==="Linked"?"Linked reference":i.open&&i.partial?"Part received":x.Owner||"Unassigned"));
-    if(admin&&x._source!=="Linked")actions.append(btn("Update",()=>update(x),"ink"));
+    if(canEditRecord(x)&&x._source!=="Linked")actions.append(btn("Update",()=>update(x),"ink"));
     if(i.open)actions.append(btn("Reminder",()=>templates(x,false,"Vendor reminder")));
     if(x["Next action"]||x["Follow-up date"])meta.append(E("small",[x["Next action"],x["Follow-up date"]&&"Follow up "+pretty(x["Follow-up date"])].filter(Boolean).join(" · "),"good"))
    }

@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 const read=file=>readFileSync(new URL(file,import.meta.url),"utf8");
 const routes={},app={use:f=>routes.guard=f,get:(path,...a)=>routes[path]=a.at(-1),post:(path,...a)=>routes[path]=a.at(-1)};
 let response,owner=false,grants=[],mailCount=0;
-const db={storage:{from(){}},from(table){return {select(){return this},eq(){return this},maybeSingle(){return {data:table==="tmcam_owner"&&owner?{}:table==="users"?{role:"admin"}:null}},then(resolve){resolve({data:grants})},upsert(){return {}}}}};
+const db={storage:{from(){return {upload:async()=>({})}}},from(table){return {select(){return this},eq(){return this},maybeSingle(){return {data:table==="tmcam_owner"&&owner?{}:table==="users"?{role:"admin"}:null}},then(resolve){resolve({data:grants})},upsert(){return {}}}}};
 const server=read("server.js");
 vm.runInNewContext(server.slice(server.indexOf("const publicRoutes"),server.indexOf('app.use("/uploads"')),{app,supabase:db,authenticateToken:(req,res,fn)=>fn()});
 function run(f,opts){
@@ -21,7 +21,7 @@ assert.equal(await run(routes.guard,{path:"/smart"}),"allowed");
 const admin={user:{role:"admin",email:"owner@example.invalid"},path:"/smart/members"};
 assert.equal(await run(routes.guard,admin),403);owner=true;
 assert.equal(await run(routes.guard,admin),"allowed");
-vm.runInNewContext(read("smart.js").replace(/^import .*$/gm,"").replace("export function","function")+"\nsmartOffice(app,db)",{app,db,multer:()=>{},attachIntake(){},attachPDFRegister(){}});
+vm.runInNewContext(read("smart.js").replace(/^import .*$/gm,"").replace("export function","function")+"\nsmartOffice(app,db)",{app,db,Buffer,createHmac:crypto.createHmac,timingSafeEqual:crypto.timingSafeEqual,randomUUID:crypto.randomUUID,process:{env:{JWT_SECRET:crypto.randomUUID()}},multer:Object.assign(()=>({single:()=> (req,res,done)=>done()}),{memoryStorage(){}}),attachIntake(){},attachPDFRegister(){}});
 grants=[{id:"1",version:1,body:{Division:"Test",Status:"Active"}}];
 assert.equal(await run(routes["/smart/members"],{}),403);
 assert.equal(await run(routes["/smart/plan"],{body:{id:"plan-"+"a".repeat(36),version:0,body:{Title:"Work",Division:"Test",Status:"Planned"}}}),403);
@@ -38,6 +38,49 @@ assert.equal(await run(routes["/smart/plan"],{body:plan}),403);
 grants[0].body.Notes="Edit";grants[0].body.Status="Inactive";
 assert.equal(await run(routes["/smart/plan"],{body:plan}),403);
 console.log("Scoped note editing, read-only downgrade and revocation passed.");
+const work={id:crypto.randomUUID(),version:0,body:{type:"Master work",Division:"Test",Title:"Pump check"}};
+const write=(...entries)=>run(routes["/smart"],{body:structuredClone(entries)});
+grants[0].body.Status="Active";
+assert.equal(await write(work),403);
+grants[0].body.Notes="Records";
+assert.equal(await write(work),200);
+const pr={id:"PR-1001234567",version:0,body:{type:"PR",Ref:"1001234567","PR number":"1001234567",Title:"Test PR",Division:"Test"}};
+assert.equal(await write(pr),200);
+assert.equal(await write({...pr,id:crypto.randomUUID()}),403);
+for(const changes of [{Division:"Other"},{type:"Access"},{type:"Settings"},{type:"Notes"},{bin:true},{files:[{key:"unrelated"}]}]){
+ assert.equal(await write(work,{...pr,body:{...pr.body,...changes}}),403)
+}
+assert.equal(await run(routes["/smart/members"],{}),403);
+assert.equal(await run(routes["/smart/undo/:batch"],{}),403);
+assert.equal(await run(routes["/smart/plan"],{body:plan}),200);
+const file={size:3,originalname:"test.pdf",buffer:Buffer.from("abc")};
+let old={...work,version:1};
+const originalFrom=db.from;
+db.from=table=>({...originalFrom(table),in(){return {data:[old]}}});
+const edit={...old,body:{...work.body,Title:"Follow up"}};
+assert.equal(await write(edit),200);
+for(const changed of [{Division:"Other"},{type:"Access"},{bin:true}]){
+ old={...edit,body:{...edit.body,...changed}};
+ assert.equal(await write(edit),403)
+}
+old={...work,version:1};
+assert.equal(await write({...edit,version:2}),403);
+assert.equal(await run(routes["/smart/attachment"],{file,body:{division:"Other"}}),403);
+assert.equal(await run(routes["/smart/attachment"],{file,body:{division:"Test"}}),200);
+const uploaded=response;
+edit.body.files=[uploaded];
+assert.equal(await write(edit),200);
+assert.equal(savedPlan.body.files[0].proof,undefined);
+assert.equal(await write(edit,{...edit}),403);
+assert.equal(await write({...edit,body:{...edit.body,files:[{...uploaded,key:crypto.randomUUID()}]}}),403);
+old={...edit,body:{...edit.body,files:[{key:"existing",name:"file.pdf",size:1}]}};
+assert.equal(await write(edit),403);
+assert.equal(await write(old),200);
+assert.equal(await write({...edit,body:{...edit.body,files:[uploaded,{...old.body.files[0],archived:true}]}}),200);
+grants[0].body.Status="Inactive";
+assert.equal(await write(work),403);
+db.from=originalFrom;
+console.log("Member work, PRs, edits, file receipts, versions, protected types, mixed batches and revocation passed.");
 const bcrypt={hash:async()=>crypto.randomUUID(),compare:async(a,b)=>a===b};
 vm.runInNewContext(read("auth-codes.js").replace(/^import .*$/gm,"").replace("export function","function")+"\nregisterCodeRoutes(app,db,{normalizeEmail:x=>x,secret:randomUUID(),isStrongPassword:()=>true,bcrypt})",{app,db,bcrypt,Buffer,randomUUID:crypto.randomUUID,createHmac:crypto.createHmac,randomInt:crypto.randomInt,randomBytes:crypto.randomBytes,AbortSignal,process:{env:{}},fetch:async()=>{mailCount++;throw Error()}});
 let stored,used=0;

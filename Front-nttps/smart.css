@@ -367,19 +367,22 @@ nav button.active{background:linear-gradient(104deg,#146161,#204e83);box-shadow:
 .access-intro{justify-content:space-between;padding:22px 22px 18px;background:linear-gradient(110deg,#f9fcff,#eaf7f6)}
 .access-intro b{font-size:18px;letter-spacing:-.3px}
 .access-intro button{flex:none}.access-intro small{max-width:570px;margin-top:4px}
-.access-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:16px 20px 0;gap:10px}
+.access-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:16px 20px 0;gap:10px}
 .access-stats button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;color:#455f79;padding:10px 14px}
 .access-stats b{font-size:20px;font-variant-numeric:tabular-nums}
 .access-stats button.chosen{color:#0f5b9d;border-color:#8bb8e4;background:#eef6ff;box-shadow:inset 0 -2px #2772b8}
 .access-tools{padding:16px 20px 8px;flex-wrap:wrap}
 .access-tools input{flex:1 1 220px;background:#f8fafc}
 .access-panel>small{margin:2px 20px 14px}
-.access-list .member-row{display:grid;grid-template-columns:minmax(190px,1fr) 106px minmax(136px,.65fr) auto;padding:18px 20px;gap:14px;align-items:center}
+.access-list .member-row{display:grid;grid-template-columns:minmax(170px,1fr) 142px minmax(136px,.65fr) auto;padding:18px 20px;gap:14px;align-items:center}
 .access-list .member-row:hover{background:#f8fbfe}
 .member-id,.member-id div{min-width:0;overflow-wrap:anywhere}
 .member-id b{color:#12355a}.member-id small{font-weight:550}
 .access-avatar{width:38px;height:38px;border-radius:13px;background:#e0edf9;color:#1f567e;flex:none;display:grid;place-items:center;font-weight:700}
 .access-role{font-size:12px;font-weight:650;border-radius:18px;padding:5px 10px;justify-self:start;white-space:nowrap}
+.access-role.Records{color:#0b538f;background:#e0f1ff}
+.access-options label:last-child{grid-column:1/-1}
+.access-stats button{white-space:normal;min-width:0}
 .access-role.View{color:#3b5578;background:#edf2f9}
 .access-role.Edit{color:#09645c;background:#d9f5ed}
 .access-role.Off{color:#913f29;background:#fcece5}
@@ -411,7 +414,7 @@ dialog:has(.access-editor,.access-audit){width:min(630px,96vw)}
 @media(max-width:700px){
  .access-intro{align-items:flex-start;padding:16px}.access-intro b{font-size:16px}
  .access-intro small{font-size:11px}.access-intro button{padding:8px}
- .access-stats{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 12px 0;gap:7px}
+ .access-stats button:first-child{grid-column:1/-1}.access-stats{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 12px 0;gap:7px}
  .access-stats button{padding:7px 10px}.access-stats b{font-size:17px}
  .access-tools{padding:12px}.access-tools input{flex-basis:100%;font-size:16px}.access-tools select{flex:1}
  .access-panel>small{margin:0 12px 12px}
@@ -424,4 +427,3 @@ dialog:has(.access-editor,.access-audit){width:min(630px,96vw)}
  .access-options label{padding:11px}.access-editor input,.access-editor select{font-size:16px}
  .access-actions .danger-action{order:3;width:100%}.audit-row{grid-template-columns:34px minmax(0,1fr)}.audit-row>small{grid-column:2}
 }
-

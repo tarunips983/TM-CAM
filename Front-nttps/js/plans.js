@@ -6,6 +6,7 @@ const plans=(()=>{
  const divisions=()=>admin?uniq(["TM&CAM",...values("Division"),...settings("Divisions").map(name)]):allowed;
  const select=(options,value)=>{const c=opt(options,value);c.remove(0);return c};
  function setup(s){
+  recordDivisions=uniq(s.recordDivisions||[]);
   owner=!!(s.admin&&s.owner);allowed=s.allowed||[];editDivisions=s.noteDivisions||[];members=null;
   const classic=$("header a");if(classic)classic.hidden=!!s.smartOnly;
   if(owner&&location.hash==="#access"){history.replaceState(null,"",location.pathname);view="Access"}
@@ -35,7 +36,8 @@ const plans=(()=>{
  }
  const accessRoles=[
   {id:"View",name:"View only",detail:"Read division records, attachments and shared plans."},
-  {id:"Edit",name:"Edit notes",detail:"Also create and update division plans, tasks and checklists in Notes."}
+  {id:"Edit",name:"Edit notes",detail:"Edit plans and checklists. Registers and files stay read-only."},
+  {id:"Records",name:"Edit records & files",detail:"Add and edit work, PRs, POs and other registers. Upload files, import PDFs and Excel, save drafts and edit notes."}
  ];
  const roleOf=x=>accessRoles.find(r=>r.id===x.Notes)||accessRoles[0];
  const grantRows=()=>live.filter(y=>y.type==="Access");
@@ -123,13 +125,13 @@ const plans=(()=>{
   search.placeholder="Search email or division";search.setAttribute("aria-label","Find a member");
   division.setAttribute("aria-label","Filter by division");
   const clear=btn("Reset",()=>{accessSearch=accessFilter=accessDivision=search.value=division.value="";paint()});
-  const intro=box("access-intro",box("",E("b","Division access"),E("small","Manage one permission per email and division. Register changes and account management stay with the owner.")),btn("+ Add user",()=>grant(),"primary"));
+  const intro=box("access-intro",box("",E("b","Division access"),E("small","Choose what each member can do in a division. Only you can manage access, settings and the recycle bin.")),btn("+ Add user",()=>grant(),"primary"));
   const panel=box("access-panel",intro,summary,box("access-tools",search,division,clear),status,list);
   content.append(panel);
   let failed=false;
   function paint(){
    const local=grants.filter(x=>(!accessDivision||x.Division===accessDivision)&&norm(x.Email+" "+x.Division).includes(norm(accessSearch)));
-   const filters=[["","All grants",()=>true],["Edit","Edit notes",x=>isActive(x)&&roleOf(x).id==="Edit"],["View","View only",x=>isActive(x)&&roleOf(x).id==="View"],["Off","Revoked",x=>!isActive(x)]];
+   const filters=[["","All grants",()=>true],["Records","Edit records & files",x=>isActive(x)&&roleOf(x).id==="Records"],["Edit","Edit notes",x=>isActive(x)&&roleOf(x).id==="Edit"],["View","View only",x=>isActive(x)&&roleOf(x).id==="View"],["Off","Revoked",x=>!isActive(x)]];
    summary.replaceChildren();
    for(const [id,title,test] of filters){
     const b=btn(title,()=>{accessFilter=id;paint()},accessFilter===id?"chosen":"");

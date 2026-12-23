@@ -178,9 +178,13 @@ try{
   window.tmRequest=async(path,opts)=>{
    if(path==="/smart/members")return Response.json([]);
    if(path.startsWith("/smart/history/"))return Response.json(testRows.filter(x=>x.id===decodeURIComponent(path.split("/").pop())));
-   if(path==="/smart"&&window.mockViewer){
+   if(path==="/smart/intake"&&window.mockViewer){
+    window.testUpload=opts.body.get("division");
+    return Response.json({id:"testfile",result:"Filed",folder:"Drawings"})
+   }
+   if(path==="/smart"&&window.mockViewer&&!opts?.method){
     const g=testRows.find(r=>r.body.type==="Access")?.body;
-    return Response.json({admin:false,owner:false,smartOnly:true,name:"Staff",allowed:["TM&CAM"],noteDivisions:g?.Status==="Active"&&g.Notes==="Edit"?["TM&CAM"]:[],rows:testRows.filter(r=>r.body.type==="Notes")})
+    return Response.json({admin:false,owner:false,smartOnly:true,name:"Staff",allowed:["TM&CAM","Other"],recordDivisions:g?.Status==="Active"&&g.Notes==="Records"?["TM&CAM"]:[],noteDivisions:g?.Status==="Active"&&["Edit","Records"].includes(g.Notes)?["TM&CAM"]:[],rows:testRows.filter(r=>r.body.type!=="Access")})
    }
    if(path==="/smart/member-link")return Response.json({token:"x".repeat(43),expires:new Date(Date.now()+1800000).toISOString()});
    if(opts?.method==="POST"){
@@ -220,12 +224,50 @@ try{
  await p.getByText("Save plan",{exact:true}).click();
  await waitForState(()=>!busy&&testRows.some(r=>r.body.Title==="Staff plan"));
  await p.evaluate(async()=>{
-  if(document.querySelector('nav [data-tab="Access"]'))throw Error("Notes editor can see Access");
+  if(document.querySelector('nav [data-tab="Access"],nav [data-tab="Add files"]'))throw Error("Notes editor has extra rights");
   window.testRows=testRows.filter(r=>r.body.type==="Access");
   window.mockViewer=false;view="Access";await refresh()
  });
  await p.setViewportSize({width:1280,height:820});
  console.log("Edit notes persisted through refresh. Verified downgrade, phone access and staff plan save.");
+ await p.getByText("Manage",{exact:true}).click();
+ await p.getByRole("radio",{name:"Edit records & files",exact:true}).check();
+ await p.getByText("Save access",{exact:true}).click();
+ await waitForState(()=>!busy&&testRows[0].body.Notes==="Records");
+ await p.evaluate(async()=>{
+  window.mockViewer=true;view="Master work";await refresh();
+  for(const tab of ["PDF import","Add files","Excel import"])if(!document.querySelector('nav [data-tab="'+tab+'"]'))throw Error("Missing "+tab);
+  if(admin||document.querySelector('nav [data-tab="Settings"],nav [data-tab="Access"],nav [data-tab="Recycle bin"]'))throw Error("Editor has owner rights")
+ });
+ await p.getByText("+ New work",{exact:true}).click();
+ await p.locator("dialog[open] form input[required]").first().fill("Test pump work");
+ await p.getByText("Save record",{exact:true}).click();
+ await waitForState(()=>!busy&&testRows.some(r=>r.body.Title==="Test pump work"&&r.body.Division==="TM&CAM"));
+ await p.locator('nav [data-tab="PR"]').click();
+ await p.getByText("+ New PR",{exact:true}).click();
+ await p.locator("dialog[open] form input[required]").first().fill("Pump requisition");
+ await p.locator("dialog[open] form label").filter({hasText:/^PR number/}).first().locator("input").fill("1001234567");
+ await p.getByText("Save record",{exact:true}).click();
+ await waitForState(()=>!busy&&testRows.some(r=>r.id==="PR-1001234567"&&r.body.Division==="TM&CAM"));
+ await p.evaluate(()=>detail(find("PR-1001234567")));
+ await p.locator("dialog[open]").getByText("Edit",{exact:true}).click();
+ await p.locator("dialog[open] form input[required]").first().fill("Revised pump requisition");
+ await p.getByText("Save record",{exact:true}).click();
+ await waitForState(()=>!busy&&testRows.some(r=>r.version===2&&r.body.Title==="Revised pump requisition"));
+ await p.locator('nav [data-tab="Add files"]').click();
+ await p.locator('input[aria-label="File picker"]').setInputFiles({name:"drawing.dwg",mimeType:"application/octet-stream",buffer:Buffer.from("sample")});
+ await p.getByText("Upload & sort",{exact:true}).click();
+ await waitForState(()=>!running&&window.testUpload==="TM&CAM");
+ await p.evaluate(async()=>{
+  f={Division:"Other"};go("PR");
+  if(document.querySelector("#heading").textContent.includes("New PR")||canEditRecord({Division:"Other",type:"PR"}))throw Error("Read-only division");
+  f={};window.mockViewer=false;testRows=testRows.filter(r=>r.body.type==="Access");view="Access";await refresh()
+ });
+ await p.getByText("Manage",{exact:true}).click();
+ await p.getByRole("radio",{name:"Edit notes",exact:true}).check();
+ await p.getByText("Save access",{exact:true}).click();
+ await waitForState(()=>!busy&&testRows[0].body.Notes==="Edit");
+ console.log("Division editor created work, added and edited PR, uploaded a file and respected view-only scope.");
  await p.locator(".member-row").getByText("Setup link",{exact:true}).click();
  const privateURL=await p.locator("dialog[open] input[readonly]").inputValue();
  if(privateURL!=="https://desk.test/login.html#setup="+"x".repeat(43))throw Error("Invalid member setup URL");

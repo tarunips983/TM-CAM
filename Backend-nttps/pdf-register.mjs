@@ -2,11 +2,13 @@ import {randomUUID} from "node:crypto";
 
 export function attachPDFRegister(route,db,bucket,read){
  route("post","/pdf-register",async(req,res,admin)=>{
-  if(!admin)return res.sendStatus(403);
+  if(!admin&&!req.recordDivisions?.length)return res.sendStatus(403);
   let file;
   try{file=await read(req,res)}catch{return res.status(413).json({message:"Choose a PDF up to 12 MB."})}
   if(!file.buffer.subarray(0,1024).includes(Buffer.from("%PDF-")))return res.status(415).json({message:"Invalid PDF."});
   const raw=JSON.parse(req.body.record),kind=raw.type;
+  if(!admin&&!req.recordDivisions.includes(raw.Division))return res.sendStatus(403);
+  const visible=result=>!admin&&result.result==="Already exists"?{result:"Already exists",register:"Number already in use"}:result;
   const name=String(req.body.filename||file.originalname).split(/[\\/]/).pop().replace(/[\x00-\x1f]/g,"").trim();
   if(!/\.pdf$/i.test(name)||name.length>255||!["PR","PO","Estimates"].includes(kind)||!raw.Title?.trim())return res.status(400).json({message:"Check file name, register and description."});
   const refno=String(raw[kind==="PO"?"PO number":"PR number"]||"").trim();
@@ -18,7 +20,7 @@ export function attachPDFRegister(route,db,bucket,read){
   const check=async data=>db.rpc("tmcam_pdf_register",{kind,refno,estimate_no,payload:data,actor_name:req.user.email});
   const before=await check(null);
   if(before.error)throw before.error;
-  if(before.data.result!=="New")return res.json(before.data);
+  if(before.data.result!=="New")return res.json(visible(before.data));
   const stored=await bucket.upload(key,file.buffer,{contentType:"application/pdf"});
   if(stored.error)throw stored.error;
   const result=await check(payload);
@@ -30,6 +32,6 @@ export function attachPDFRegister(route,db,bucket,read){
    throw result.error
   }
   if(result.data.result!=="Saved")await bucket.remove([key]);
-  res.json(result.data)
+  res.json(visible(result.data))
  })
 }

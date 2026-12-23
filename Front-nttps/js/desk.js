@@ -65,7 +65,7 @@ function prepareGrid(a,tools){
  let clear=btn("Clear selection",()=>{picked.clear();draw()}),compareBtn=btn("Compare",()=>compare(selection())),exportBtn=btn("CSV",()=>csv(selection().length?selection():deskRows)),printBtn=btn("Print / PDF",()=>registerReport(),"ink");
  const update=()=>{const n=picked.size;compareBtn.disabled=n<2;compareBtn.textContent=n?"Compare ("+n+")":"Compare";clear.hidden=!n;exportBtn.textContent=n?"CSV ("+n+")":"Export CSV";printBtn.disabled=exportBtn.disabled=!deskRows.length};
  tools.className="desk-tools";tools.append(selectView,btn("Columns",()=>chooseColumns(a)),btn(pref.compact?"Comfortable":"Compact",()=>setLayout({compact:!pref.compact})),clear,compareBtn,exportBtn,printBtn,accessibleButton("Toggle focus mode",document.body.classList.contains("expanded")?"Restore":"⛶ Focus",()=>{document.body.classList.toggle("expanded");draw()}));
- if(filesOnly()&&admin)tools.append(btn("Move",()=>moveDocuments(selection())),btn("New folder",()=>edit({type:"Documents",Category:"Folder",Folder:chosenFolder})));
+ if(filesOnly()&&canCreate())tools.append(btn("Move",()=>moveDocuments(selection())),btn("New folder",()=>edit({type:"Documents",Category:"Folder",Folder:chosenFolder})));
  let top=box("desk-top"),tabs=box("status-tabs"),term=input(deskTerm,"search");term.placeholder="Find in this register";term.setAttribute("aria-label","Find in this register");
  let local=deskTerm?a.filter(x=>matches(x,deskTerm)):a;
  if(filesOnly()){tabs.className="status-tabs file-tabs";fileTabs(tabs)}else for(let tag of ["","Open","Overdue","Completed","Cancelled",...(local.some(isDoc)?["Files"]:[])]){
