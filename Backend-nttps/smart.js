@@ -36,9 +36,12 @@ export function smartOffice(app,db){
  });
  route("get","/members",async(req,res,admin)=>{
   if(!admin)return res.sendStatus(403);
-  const {data,error}=await db.from("users").select("email,smart_only").neq("role","admin").order("email");
+  const {data,error}=await db.from("users").select("id,email,smart_only").neq("role","admin").order("email");
   if(error)throw error;
-  res.json(data)
+  const {data:linked,error:failed}=await db.from("tmcam_member_passwords").select("user_id");
+  if(failed)throw failed;
+  const ids=new Set(linked.map(m=>String(m.user_id)));
+  res.json(data.map(m=>({email:m.email,smart_only:m.smart_only,setup:!!m.smart_only||ids.has(String(m.id))})))
  });
  route("post","/plan",async(req,res,admin)=>{
   const {id,version,body:b}=req.body;

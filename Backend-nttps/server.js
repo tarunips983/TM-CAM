@@ -280,7 +280,7 @@ function mapNoteRow(row) {
 // RECORD ROUTES (use Supabase instead of data.json)
 // =================================================================
 
-const publicRoutes = new Set(["/login","/register-send-otp","/register-verify","/password-reset-send-otp","/password-reset"]);
+const publicRoutes = new Set(["/login","/member-setup","/register-send-otp","/register-verify","/password-reset-send-otp","/password-reset"]);
 app.use((req,res,next) => {
   if (publicRoutes.has(req.path) && req.method === "POST") return next();
   authenticateToken(req,res,async () => {
@@ -1108,12 +1108,19 @@ app.post("/login", loginRateLimit, async (req, res) => {
       .maybeSingle();
 
     if (error) return res.status(503).json({message:"Account service is temporarily unavailable."});
-    if (!user || !user.password_hash) {
+    if (!user) {
       return res.status(401).json({ message: "Invalid email or password." });
     }
 
     // 2. Check password
-    const isMatch = await bcrypt.compare(password, user.password_hash);
+    let smartOnly=!!user.smart_only;
+    let isMatch=user.password_hash&&await bcrypt.compare(password,user.password_hash);
+    if(!isMatch&&user.role==="viewer"&&!smartOnly){
+      // An owner-issued password for an existing Classic user can only open Smart Office.
+      const {data:member,error:lookupError}=await supabase.from("tmcam_member_passwords").select("password_hash").eq("user_id",user.id).maybeSingle();
+      if(lookupError)return res.status(503).json({message:"Account service is temporarily unavailable."});
+      if(member&&await bcrypt.compare(password,member.password_hash)){isMatch=true;smartOnly=true}
+    }
     if (!isMatch) {
       return res.status(401).json({ message: "Invalid email or password." });
     }
@@ -1123,7 +1130,7 @@ app.post("/login", loginRateLimit, async (req, res) => {
       const {data:grants,error:accessError}=await supabase.from("tmcam_smart_current").select("body").eq("body->>type","Access").eq("body->>Email",email);
       if(accessError)return res.status(503).json({message:"Account service is temporarily unavailable."});
       workspace=grants.some(r=>!r.body.bin&&r.body.Status==="Active"&&r.body.Division);
-      if(user.smart_only&&!workspace)return res.status(403).json({message:"Contact the owner for Smart Office access."});
+      if(smartOnly&&!workspace)return res.status(403).json({message:"Contact the owner for Smart Office access."});
     }
     clearLoginAttempts(req);
 
@@ -1133,7 +1140,7 @@ app.post("/login", loginRateLimit, async (req, res) => {
     id: user.id,
     email: user.email,
     name: user.name || user.username || user.email,
-    smartOnly:!!user.smart_only,
+    smartOnly,
     role: user.role || "user"
   },
   JWT_SECRET,
@@ -1142,7 +1149,7 @@ app.post("/login", loginRateLimit, async (req, res) => {
 
     // 4. Send token back to frontend ✅
     return res.json({
-      message: "Login successful", workspace, smartOnly:!!user.smart_only,
+      message: "Login successful", workspace, smartOnly,
       name: user.name || user.email, role: user.role || "viewer",
       token,
     });
