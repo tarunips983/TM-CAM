@@ -138,7 +138,8 @@ try{
  await p.getByText(/Use suggested date/).click();
  await p.getByLabel("Received 1",{exact:true}).fill("4");
  await p.getByText("Save delivery",{exact:true}).click();
- await p.getByText("Check received quantity for item 1.",{exact:true}).waitFor();
+ await p.getByText("Item 1 · Enter a received quantity between 0 and 3 NO.",{exact:true}).waitFor();
+ if(await p.evaluate(()=>!!window.deliverySave))throw Error("Excess receipt was submitted");
  await p.getByLabel("Received 1",{exact:true}).fill("2");
  await p.getByText("Save delivery",{exact:true}).click();
  await waitForState(()=>window.deliverySave&&!busy);

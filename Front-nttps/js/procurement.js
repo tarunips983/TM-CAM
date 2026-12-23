@@ -53,9 +53,11 @@ const procurement=(()=>{
      if(!c.validity.valid||c.type==="date"&&x[k]&&!/^\d{4}-\d\d-\d\d$/.test(x[k])&&!c.value)throw Error("Check "+k.toLowerCase()+".");
      y[k]=c.value.trim()
     }
+    if(x.Date&&pretty(x.Date)!=="—"&&["Scheduled delivery date","Revised delivery date","Actual delivery date"].some(k=>y[k]&&y[k]<x.Date))throw Error("A delivery date cannot precede the purchase order.");
     if(y["Actual delivery date"]>today())throw Error("Actual delivery cannot be in the future.");
     for(const [i,c] of receipts.entries()){
-     if(!c.validity.valid||c.value===""&&num(x.lines[i].Received)>0)throw Error("Check received quantity for item "+(i+1)+". Enter 0 to correct a previous receipt.");
+     if(!c.validity.valid)throw Error("Item "+(i+1)+" · Enter a received quantity between 0 and "+c.max+" "+(lines[i].Unit||"units")+".");
+     if(c.value===""&&num(x.lines[i].Received)>0)throw Error("Item "+(i+1)+" · Enter 0 to clear the previous receipt.");
      lines[i].Received=c.value===""?"":Number(c.value);lines[i].Balance=remaining(lines[i])
     }
     if(lines.length){
@@ -107,7 +109,7 @@ const procurement=(()=>{
   panel.append(table(["PO date","Order","Vendor","Quantity","Per unit","Change","Item value"],group.map(t=>[pretty(t.x.Date),btn(number(t.x),()=>detail(t.x)),t.x.Vendor,t.r.Quantity+" "+t.r.Unit,price(t.rate),change(t),t.r.Value==null?"—":money(t.r.Value)])))
  }
  function screen(rows){
-  const materials=view==="Material rates",orders=rows.filter(x=>x.type==="PO"),{lines,groups}=index(orders);
+  const materials=view==="Material rates",orders=rows.filter(x=>x.type==="PO"),{lines,groups}=index(materials?orders:[]);
   const base=materials?lines:orders.map(x=>({x,...delivery(x)}));
   const terms=input(deskTerm,"search");terms.placeholder=materials?"Code, description, part, vendor, PO…":"PO, PR, vendor, equipment, owner…";terms.setAttribute("aria-label","Search "+view);
   const tabs=box("po-tabs"),summary=E("small"),list=box("po-list"),footer=row(),panel=box("panel po-desk");

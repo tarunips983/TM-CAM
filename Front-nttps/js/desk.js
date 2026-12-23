@@ -209,7 +209,10 @@ function recordReport(x,links){
  reportPreview(x.type+" record",page=>{
  let el=page(),t=printableTable(["Field","Details"],Object.entries(x).filter(([k,v])=>!k.startsWith("_")&&k!=="parent"&&v!=null&&v!==""&&typeof v!=="object").map(([k])=>[headingFor(k),displayValue(x,k)]));
  t.className="record";el.append(t);
- if(x.lines?.length){el.append(E("h2","Line items"),printableTable(["#","Description","Code","Qty","Unit","Rate","Value"],x.lines.map((r,i)=>[i+1,r.Description,r.Code,r.Quantity,r.Unit,r.Rate,r.Value])))}
+ if(x.lines?.length){
+  const po=x.type==="PO";
+  el.append(E("h2","Line items"),printableTable(["#","Description","Code","Qty","Unit","Rate","Value",...(po?["Received","Balance"]:[])],x.lines.map((r,i)=>[i+1,r.Description,r.Code,r.Quantity,r.Unit,r.Rate,r.Value,...(po?[r.Received??"",r.Quantity!=null?procurement.remaining(r):""]:[])])))
+ }
  if(x.files?.length)el.append(E("h2","Enclosures"),E("p",x.files.map(y=>y.name).join(", ")));
  if(links.length)el.append(E("h2","Related records"),printableTable(["#","Description","Register","Reference","Status"],links.map((y,i)=>[i+1,name(y),y.type,y.Ref||y["PR number"],y.Status])))
  })
