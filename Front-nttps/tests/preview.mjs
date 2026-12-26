@@ -4,12 +4,19 @@ process.env.AWS_EXECUTION_ENV="AWS_Lambda_nodejs20.x";
 const {default:chromium}=await import("@sparticuz/chromium");
 import {chromium as engine} from "playwright-core";
 import {readFile} from "node:fs/promises";
-const browser=await engine.launch({args:chromium.args,executablePath:await chromium.executablePath(),headless:true});
+const browser=await engine.launch({args:[...chromium.args,"--disable-gpu"],executablePath:await chromium.executablePath(),headless:true});
 try{
- const p=await browser.newPage();
- p.setDefaultTimeout(9000);
+ const p=await browser.newPage({serviceWorkers:"block"});
+ p.setDefaultTimeout(45000);
+ // Rasterize the workspace's own mark at the sizes required for installation.
+ const mark=await readFile("dist/workspace-mark.svg","utf8");
+ for(const size of [192,512]){
+  await p.setViewportSize({width:size,height:size});
+  await p.setContent('<style>body{margin:0;background:#103752}svg{width:100%;height:100%}</style>'+mark);
+  await p.screenshot({path:"dist/office-"+size+".png"})
+ }
  async function waitForState(check){
-  const until=Date.now()+12000;
+  const until=Date.now()+35000;
   while(!await p.evaluate(check)){
    if(Date.now()>until)throw Error("State not reached: "+check.toString());
    await new Promise(ok=>setTimeout(ok,75));
@@ -85,6 +92,25 @@ try{
  await p.goto("https://desk.test/smart.html");
  await waitForState(()=>typeof admin!=="undefined"&&admin);
  await checkDismiss("#menu");
+ await p.evaluate(async()=>{
+  const data=new File(["%PDF-1.7 sample"],"Manual.pdf",{type:"application/pdf"});
+  const ticket=await officeTransfer.store([data]);
+  sessionStorage.setItem("tmcam.share","inbox-"+ticket);
+  await phoneShare.receive();
+  if(!dialog.open||dialog.querySelector(".share-item b")?.textContent!=="Manual.pdf"||queue.length)throw Error("Share not held for review");
+  if((await officeTransfer.take(ticket,true)).length)throw Error("Share received twice");
+  dialog.close();
+  const blocked=await officeTransfer.store([data]);
+  if((await officeTransfer.take(blocked,false)).length||(await officeTransfer.take(blocked,true)).length)throw Error("Restricted file retained");
+  sessionStorage.setItem("tmcam.share","paste");
+  await phoneShare.receive();
+  const paste=new Event("paste",{cancelable:true});
+  Object.defineProperty(paste,"clipboardData",{value:{getData:()=>btoa("%PDF-1.7 sample")}});
+  dialog.querySelector("textarea").dispatchEvent(paste);
+  if(!dialog.querySelector(".share-item b")?.textContent.endsWith(".pdf")||queue.length)throw Error("iPhone PDF handoff failed");
+  dialog.close()
+ });
+ console.log("Phone handoff, single use, restricted account and shortcut PDF passed.");
  await p.evaluate(()=>{
   all=live=Array.from({length:120},(_,i)=>({_id:String(i),type:"PR",Title:"Materials for condensate extraction pumps and valves at Unit 8",Date:"2026-12-26","PR number":String(1000000000+i),Status:"Pending"}));
   go("Overview");

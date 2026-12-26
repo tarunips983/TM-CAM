@@ -1,7 +1,7 @@
 "use strict";
 const get=id=>document.getElementById(id),form=get("auth"),fields=form.elements;
 const redirect=new URLSearchParams(location.search).get("redirect");
-const target=["index.html","add-product.html","settings.html","reports.html"].includes(redirect)?redirect:"index.html";
+const target=["index.html","smart.html","add-product.html","settings.html","reports.html"].includes(redirect)?redirect:"index.html";
 let setupToken=location.hash.match(/^#setup=([A-Za-z0-9_-]{43})$/)?.[1]||"";
 if(setupToken)history.replaceState(null,"",location.pathname);
 let mode="login",sent=false,working=false;

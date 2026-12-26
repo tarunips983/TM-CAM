@@ -238,5 +238,5 @@ const pdfImport=(()=>{
   paint()
  }
  window.addEventListener("beforeunload",e=>{if(active||scanningDrop||jobs.some(j=>["Queued","Failed","Review"].includes(j.state))){e.preventDefault();e.returnValue=""}});
- return {screen}
+ return {screen,add,isBusy:()=>active||scanningDrop}
 })();

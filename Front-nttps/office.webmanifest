@@ -1,0 +1,80 @@
+{
+  "id": "/smart.html",
+  "name": "TM&CAM Smart Office",
+  "short_name": "TM&CAM",
+  "description": "Stage V work registers and document filing",
+  "start_url": "/smart.html",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#102c47",
+  "background_color": "#edf3f8",
+  "icons": [
+    {
+      "src": "/office-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/office-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Add files",
+      "url": "/smart.html#files"
+    },
+    {
+      "name": "PDF import",
+      "url": "/smart.html#pdfs"
+    }
+  ],
+  "share_target": {
+    "action": "/receive-files",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "documents",
+          "accept": [
+            "application/pdf",
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "text/plain",
+            "text/csv",
+            "application/zip",
+            "image/vnd.dwg",
+            "image/vnd.dxf",
+            "application/acad",
+            "application/dxf",
+            ".pdf",
+            ".jpg",
+            ".jpeg",
+            ".webp",
+            ".png",
+            ".xls",
+            ".xlsx",
+            ".doc",
+            ".docx",
+            ".ppt",
+            ".pptx",
+            ".zip",
+            ".dwg",
+            ".dxf",
+            ".csv",
+            ".txt"
+          ]
+        }
+      ]
+    }
+  }
+}

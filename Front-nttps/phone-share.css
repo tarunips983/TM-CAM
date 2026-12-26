@@ -1,0 +1,17 @@
+.phone-sharing{padding:15px 14px;margin-top:16px;text-align:left;border:1px solid #c7e2e5;border-radius:15px;background:linear-gradient(112deg,#f3fffc,#f5f9ff);color:#103c4e;width:100%}
+.phone-sharing small{display:block;margin:4px 0 12px;line-height:1.5}
+.drop-files .phone-sharing .row{margin:0;gap:8px;justify-content:flex-start}
+.phone-sharing button,.share-guide button{min-height:42px;color:#06665e;border:1px solid #a1d4ce;border-radius:11px;padding:8px 12px}
+.share-guide,.share-list{display:grid;gap:12px;max-width:100%;min-width:0}
+.share-guide input{min-width:0;width:100%}
+.share-guide button{justify-self:start}
+.share-guide .primary{background:#09665f;color:white}
+.share-step p{margin:3px 0 0;font-size:14px;line-height:1.55}
+.share-step b{font-size:15px;color:#155455}
+.share-list{max-height:38dvh;overflow:auto;margin:10px 0 14px}
+.share-item{display:grid;gap:4px;background:#f1f7fb;border-radius:13px;padding:13px 15px;overflow-wrap:anywhere}
+.share-item small{font-weight:600}
+dialog:has(.share-guide,.share-list){max-width:min(96vw,560px)}
+dialog:has(.share-list) .row button{min-height:42px}
+@media(max-width:600px){dialog:has(.share-list) .row button{width:100%}.share-guide input{font-size:16px}}
+

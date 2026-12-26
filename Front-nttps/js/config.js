@@ -6,7 +6,7 @@ window.tmRequest = async function(path, options = {}) {
   const response = await fetch(window.API + path, {...options,headers,signal:options.signal || AbortSignal.timeout(85000)});
   if (response.status === 401) {
     ["adminToken","loggedUser","isAdmin","rememberToken"].forEach(key => localStorage.removeItem(key));
-    location.assign("login.html?redirect=index.html");
+    location.assign(location.pathname.endsWith("/smart.html")?"login.html?redirect=smart.html":"login.html?redirect=index.html");
     throw new Error("Your session expired.");
   }
   if (!response.ok) {

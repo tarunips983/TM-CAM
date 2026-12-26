@@ -99,6 +99,7 @@ async function refresh({background=false,afterSave=false}={}){
  projectRegisters(rows);all=rows;live=all.filter(x=>!x.bin);deskAliases=settings("Abbreviation");render()
  hasLoaded=true;
  if(!failed.length)officeActivity.synced();
+ void phoneShare.receive().catch(()=>notify("Could not open the share. Choose Upload files to try again."));
  return !failed.length
  }catch(e){
   if(id!==refreshId)return;
