@@ -1,5 +1,5 @@
 import {mkdir,cp} from "node:fs/promises";
-const assets=["phone-share.css","office.webmanifest","share-worker.js","smart.html","smart.css","mobile.css","motion.css","index.html","login.html","reports.html","settings.html","add-product.html","workspace-mark.svg","station.svg","back-login.jpeg","workspace.css","office.css","style.css","js"];
+const assets=["google8b91e7bedf968e2b.html","phone-share.css","office.webmanifest","share-worker.js","smart.html","smart.css","mobile.css","motion.css","index.html","login.html","reports.html","settings.html","add-product.html","workspace-mark.svg","station.svg","back-login.jpeg","workspace.css","office.css","style.css","js"];
 await mkdir("dist",{recursive:true});
 for (const asset of assets) await cp(asset,"dist/"+asset,{recursive:true});
 
