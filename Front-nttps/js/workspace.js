@@ -26,7 +26,14 @@ el("close").onclick=()=>el("dialog").close();
 function message(text){el("dialogStatus").textContent=text;}
 function selectOptions(select,items){select.replaceChildren(...items.map(([label,value])=>new Option(label,value)));}
 async function api(path,method="GET",body){const response=await window.tmRequest(path,{method,...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});return response.json();}
-async function refresh(){if(busy||!signedIn)return;busy=true;el("refresh").disabled=true;el("notice").textContent="Loading division records…";
+let queuedRead=false;
+async function refresh(){
+  if(!signedIn)return;
+  if(busy){queuedRead=true;return}
+  busy=true;
+  const progress=officeActivity.begin("Loading division records…",{delay:loaded?220:0});
+  try{
+  el("refresh").disabled=true;el("notice").textContent="Loading division records…";
   const keys=Object.keys(data), paths=["/records","/estimates","/work-actions"];
   const requests=keys.map(async(key,i)=>{
     try {
@@ -38,7 +45,13 @@ async function refresh(){if(busy||!signedIn)return;busy=true;el("refresh").disab
   });
   requests.push(api("/excel-register").then(sheets=>{registerSheets=sheets;delete errors.registers;}).catch(()=>{errors.registers=true;}));
   await Promise.all(requests);
-  loaded=true;busy=false;el("refresh").disabled=false;render();
+  loaded=true;
+  }finally{
+    busy=false;el("refresh").disabled=false;progress.end()
+  }
+  render();
+  if(!Object.keys(errors).length)officeActivity.synced();
+  if(queuedRead){queuedRead=false;return refresh()}
 }
 const sheetRoute = sheet => "register/"+encodeURIComponent(sheet.name);
 function currentSheet() { return registerSheets.find(sheet=>sheetRoute(sheet)===view); }
@@ -85,7 +98,7 @@ function showView(){
   const division=params.get("division")||"";
   selectOptions(el("divisionFilter"),[[division,division]]);
   officePhone.closeDrawer();
-  render();
+  render();officeActivity.enter(el("main"));
 }
 function render(){
   nav();el("heading").textContent=views[view]?.[0]||currentSheet()?.label||"Register";el("extra").replaceChildren();el("metrics").replaceChildren();el("insights").replaceChildren();el("register").hidden=true;el("refresh").hidden=!signedIn;el("lookup").hidden=!signedIn;
@@ -210,8 +223,8 @@ function detail(type,r){
   const bar=node("div",null,"row-actions");body.append(bar);
   if(canEdit&&type!=="actions")bar.append(button("Edit "+(type==="indents"?"indent":"estimate"),()=>edit(type,r)));
   if(type==="indents"&&r.pdfPath)bar.append(button("Open attached PDF",async()=>{try{const url=new URL(r.pdfPath,window.API);if(!["http:","https:"].includes(url.protocol))throw Error();if(url.origin!==new URL(window.API).origin){const a=link("Open document",url.href);a.target="_blank";a.rel="noopener noreferrer";bar.replaceChildren(a);return;}const response=await window.tmRequest(url.pathname);const href=URL.createObjectURL(await response.blob());const a=link("View PDF",href);a.target="_blank";a.rel="noopener";bar.append(a);a.click();setTimeout(()=>URL.revokeObjectURL(href),120000);}catch{message("The attached file could not be loaded.");}}));
-  if(canEdit&&type==="actions"&&!r.record_id)bar.append(button(r.completed?"Reopen action":"Mark completed",async e=>{e.currentTarget.disabled=true;try{await api("/work-actions/"+r.id,"PUT",{completed:!r.completed});el("dialog").close();await refresh();}catch(e){message(e.message);}}));
-  if(type==="indents"&&canEdit){const i=stages.indexOf(statusOf(r));if(i>=0&&i<3){const next=stages[i+1];const f=node("form",null,"form-grid");const dest=field(f,"Receiving section","destination",r.pendingWith||"",{required:next!=="Completed"});if(next==="Completed")dest.closest("label").hidden=true;const submit=node("button",["Mark as sent","Start review","Complete indent"][i],"primary");f.append(submit);f.onsubmit=async ev=>{ev.preventDefault();submit.disabled=true;try{const updated=await api("/workflow/"+r.id,"POST",{stage:next,previous:r.prStatus??null,previousStatus:r.status??null,destination:dest.value});data.indents=data.indents.map(x=>x.id===r.id?updated:x);await refresh();detail(type,updated);}catch(e){message(e.message);submit.disabled=false;}};body.append(f);}}
+  if(canEdit&&type==="actions"&&!r.record_id)bar.append(button(r.completed?"Reopen action":"Mark completed",async e=>{const button=e.currentTarget;if(button.disabled)return;button.disabled=true;const job=officeActivity.begin("Saving action…",{write:true,freeze:true,button});try{await api("/work-actions/"+r.id,"PUT",{completed:!r.completed});job.end("Action saved");el("dialog").close();await refresh();}catch(e){message(officeActivity.problem(e,true));}finally{button.disabled=false;job.end()}}));
+  if(type==="indents"&&canEdit){const i=stages.indexOf(statusOf(r));if(i>=0&&i<3){const next=stages[i+1];const f=node("form",null,"form-grid");const dest=field(f,"Receiving section","destination",r.pendingWith||"",{required:next!=="Completed"});if(next==="Completed")dest.closest("label").hidden=true;const submit=node("button",["Mark as sent","Start review","Complete indent"][i],"primary");f.append(submit);f.onsubmit=async ev=>{ev.preventDefault();if(submit.disabled)return;submit.disabled=true;const job=officeActivity.begin("Saving workflow…",{write:true,freeze:true,button:submit});try{const updated=await api("/workflow/"+r.id,"POST",{stage:next,previous:r.prStatus??null,previousStatus:r.status??null,destination:dest.value});data.indents=data.indents.map(x=>x.id===r.id?updated:x);job.end("Workflow saved");await refresh();if(f.isConnected&&el("dialog").open)detail(type,updated);}catch(e){message(officeActivity.problem(e,true));}finally{job.end();submit.disabled=false}};body.append(f);}}
   if(type==="actions"&&r.record_id){const source=data.indents.find(x=>x.id===r.record_id);if(source)bar.append(button("Open workflow indent",()=>detail("indents",source)));}
   const pr=r.prNo||r.pr_no;
   for(const [other,rows,key,label] of [["indents",data.indents,"prNo","Linked indent"],["estimates",data.estimates,"prNo","Linked estimate"],["actions",data.actions,"pr_no","Linked action"]]){
@@ -227,12 +240,14 @@ function edit(type,r={}){
   for(const [key,label] of Object.entries(fields))field(f,label,key,r[key]??(key==="kind"?kinds[0]:key==="status"?"Pending":""),{required:(type==="indents"?["workName","prNo"]:type==="actions"?["title","kind"]:["estimateNo","description"]).includes(key),long:["description","workName","remarks","notes"].includes(key),choices:key==="kind"?kinds:null,type:key==="due_date"?"date":null});
   if(type==="indents"){const file=field(f,"PDF attachment","pdfs","");file.type="file";file.accept="application/pdf";}
   const b=node("button","Save "+title,"primary");f.append(b);const requestId=crypto.randomUUID();
-  f.onsubmit=async e=>{e.preventDefault();b.disabled=true;message("");try{const fd=new FormData(f);
+  f.onsubmit=async e=>{e.preventDefault();if(b.disabled)return;b.disabled=true;message("");const fd=new FormData(f);
+    const job=officeActivity.begin(fd.get("pdfs")?.size?"Uploading and saving…":"Saving record…",{write:true,freeze:true,button:b});
+    try{
     if(type==="indents"){if(!fd.get("pdfs")?.size)fd.delete("pdfs");if(r.id)fd.set("id",r.id);fd.set("recordType",fd.get("recordType")||"PR");fd.set("status",r.status||"Pending");fd.set("sendTo",r.sendTo||"");await window.tmRequest("/upload",{method:"POST",body:fd});}
     else if(type==="estimates"){await api("/estimates"+(r.id?"/"+r.id:""),r.id?"PUT":"POST",Object.fromEntries(fd));}
     else await api("/work-actions","POST",{...Object.fromEntries(fd),id:requestId});
-    el("dialog").close();await refresh();
-  }catch(err){message(err.message);b.disabled=false;}};
+    job.end("Record saved");el("dialog").close();await refresh();
+  }catch(err){message(officeActivity.problem(err,true))}finally{job.end();b.disabled=false}};
 }
 function officeTools(){const p=node("section");p.append(node("h2","Division tools"));const links=node("div",null,"link-list");
   links.append(link("Records, daily progress and reports","reports.html"),link("Portal settings","settings.html"));

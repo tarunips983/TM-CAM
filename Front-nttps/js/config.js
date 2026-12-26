@@ -11,7 +11,10 @@ window.tmRequest = async function(path, options = {}) {
   }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(data.message || data.error || "The service could not complete this request.");
+    const error=new Error(data.message || data.error || "The service could not complete this request.");
+    error.status=response.status;
+    error.uncertain=response.status>=500||response.status===408;
+    throw error;
   }
   return response;
 };

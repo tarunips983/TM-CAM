@@ -19,15 +19,21 @@ function versionWriter(file,filename){
   const original=x.files.find(f=>f.key===key&&!f.archived);
   if(!original||!canEditRecord(x)||x.bin||find(x._id)?._v!==x._v)throw Error("This record changed. Reopen it before saving.");
   if(!blob.size||blob.size>12582912)throw Error("A saved version must be between 1 byte and 12 MB.");
+  const task=officeActivity.begin("Uploading new version…",{write:true});
+  let saved=false;
+  try{
   const next=await upload(new File([blob],filename),"/attachment",x.Division);if(admin)next.name=filename;
   const changed={...x,files:[...x.files.map(f=>f===original?next:f),{...original,archived:true,revision:x._v}]};
   if(isDoc(x)&&original===x.files[0]){
    if(x.Title===original.name)changed.Title=filename;
    changed.Size=next.size;changed["Document type"]=filename.split(".").pop().toUpperCase()
   }
-  await post("",[entry(changed)]);key=next.key;
-  await refresh();
+  task.change("Saving file version…");
+  await post("",[entry(changed)]);key=next.key;saved=true;
+  task.end("File version saved");
+  await refresh({afterSave:true});
   return {...changed,_v:x._v+1}
+  }catch(e){throw Error(saved?"Saved. Refresh to see the latest version.":officeActivity.problem(e,true))}finally{task.end()}
  }
 }
 async function viewFile(x,file,localFile=null){
@@ -42,6 +48,8 @@ async function viewFile(x,file,localFile=null){
  const actions=row(btn("Details",()=>{if(close())detail(find(x._id)||source)}),btn("Close",close));
  const top=box("file-heading",box("",E("small",[x.Folder||x.type,file.archived?"Previous version "+file.revision:"Version "+x._v].join("  /  ")),heading),actions);
  pop.append(top,bar,stage,note);document.body.append(pop);pop.showModal();
+ const opening=officeActivity.begin("Opening preview…",{delay:160});
+ pop.addEventListener("close",()=>opening.end(),{once:true});
  const ext=file.name.split(".").pop().toLowerCase();
  try{
   if(localFile)actions.firstElementChild.remove();
@@ -78,7 +86,7 @@ async function viewFile(x,file,localFile=null){
    let img=E("img");img.src=URL.createObjectURL(blob.slice(0,blob.size,"image/"+(ext==="jpg"?"jpeg":ext)));
    dispose=()=>URL.revokeObjectURL(img.src);img.alt=file.name;stage.append(img);note.textContent="Image preview"
   }
- }catch(error){note.textContent="Cannot open this preview. "+error.message;note.classList.add("bad")}
+ }catch(error){note.textContent="Cannot open this preview. "+error.message;note.classList.add("bad")}finally{opening.end()}
 }
 async function openPDF(ui,blob){
  const {stage,bar,note,cleanup,file}=ui;

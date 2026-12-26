@@ -114,6 +114,61 @@ try{
  await p.setViewportSize({width:1280,height:820});
  await p.evaluate(()=>{mode="Table";f={};all=live=[];go("Overview")});
  console.log("Phone drawer dismissal, search focus, card alignment, navigation and view switch passed.");
+ // Slow writes, failed saves and stale refreshes use synthetic responses only.
+ await p.setViewportSize({width:390,height:844});
+ await p.evaluate(()=>{
+  window.priorApi=window.tmRequest;
+  window.submissions=[];
+  window.tmRequest=async (path,options)=>{
+   if(path==="/smart"&&options?.method==="POST"){
+    submissions.push(JSON.parse(options.body)[0]);
+    return new Promise((resolve,reject)=>{
+     window.finishSave=()=>resolve(Response.json({batch:"ok"}));
+     window.failSave=()=>reject(Error("Review the reference."))
+    })
+   }
+   if(path==="/smart")throw TypeError("Network failure");
+   return priorApi(path,options)
+  };
+  edit({type:"Master work"})
+ });
+ const titleInput=p.locator("dialog[open] form input[required]").first();
+ await titleInput.fill("Test recovery");
+ await p.keyboard.press("Control+s");
+ await waitForState(()=>window.submissions.length===1);
+ await p.keyboard.press("Escape");
+ await p.evaluate(()=>{
+  if(!dialog.open||!dialog.matches('[aria-busy="true"]')||!dialog.querySelector(".work-spinner")||!article.inert)throw Error("No save progress or lock");
+  article.querySelector("form").requestSubmit();
+  if(submissions.length!==1)throw Error("Duplicate save");
+  failSave()
+ });
+ await waitForState(()=>!busy&&!article.inert);
+ if(await titleInput.inputValue()!=="Test recovery"||!await p.getByText("Review the reference.",{exact:true}).isVisible())throw Error("Failed save discarded edits");
+ await p.locator("dialog[open] form button[type=submit]").click();
+ await waitForState(()=>submissions.length===2);
+ await p.evaluate(()=>finishSave());
+ await waitForState(()=>!busy&&!loading&&!dialog.open);
+ await p.evaluate(()=>{
+  if(submissions[0].id!==submissions[1].id)throw Error("Retry changed record ID");
+  if(!document.querySelector(".work-status.is-saved")||!document.querySelector("#notice .retry-sync"))throw Error("Missing separate confirmation and refresh warning");
+  window.tmRequest=priorApi
+ });
+ await p.click(".retry-sync");
+ await waitForState(()=>!loading);
+ await p.evaluate(async()=>{
+  if(submissions.length!==2||document.querySelector("#notice").textContent)throw Error("Refresh retried a write or kept stale warning");
+  let release;
+  window.tmRequest=()=>new Promise(ok=>{release=ok});
+  const earlier=refresh();
+  window.tmRequest=priorApi;
+  await refresh();
+  release(Response.json({rows:[],name:"Stale",admin:false}));
+  await earlier;
+  if(!admin||person==="Stale")throw Error("Old refresh replaced current results")
+ });
+ await p.setViewportSize({width:1280,height:820});
+ console.log("Verified save feedback, duplicate prevention, retained edits, refresh-only retry and response order.");
  await p.evaluate(()=>{
   const fallback=window.tmRequest;
   window.received=[];

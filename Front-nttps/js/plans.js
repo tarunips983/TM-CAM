@@ -16,7 +16,7 @@ const plans=(()=>{
    if(!owner||create.disabled||busy)return;
    create.disabled=true;
    try{
-    const {token,expires}=await post("/member-link",{email});
+    const {token,expires}=await officeActivity.during("Creating setup link…",()=>post("/member-link",{email}),{button:create,write:true});
     if(view!=="Access"||!owner||!token)return;
     const url=new URL("/login.html",location.origin);url.hash="setup="+token;
     const field=input(url.href);field.readOnly=true;field.setAttribute("aria-label","Private setup link");
@@ -25,7 +25,7 @@ const plans=(()=>{
      try{await navigator.clipboard.writeText(url.href);copy.textContent="Copied"}catch{field.focus();field.select();notify("Select Copy to share the link privately.")}
     },"primary");
     const cancel=btn("Invalidate link",async()=>{
-     try{await post("/member-link",{email,cancel:true});dialog.close();notify("Setup link cancelled")}catch(e){notify(e.message)}
+     try{await officeActivity.during("Cancelling setup link…",()=>post("/member-link",{email,cancel:true}),{freeze:true,write:true});dialog.close();notify("Setup link cancelled")}catch(e){notify(e.message)}
     });
     const panel=modal("Set password · "+email,E("p","Give this link privately to the person you approved. They enter this email, a new password and its confirmation. No email code is needed."),
      E("p","This link works once, until "+new Date(expires).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+". Creating another link or changing access invalidates it. Anyone with this link and the email can set the member’s Smart Office password.","bad"),
@@ -85,9 +85,10 @@ const plans=(()=>{
    const submitted=entry(record);
    busy=true;commit.disabled=true;revokeBtn.disabled=true;options.disabled=true;mail.disabled=division.disabled=true;
    message.textContent="Saving and checking permissions…";
+   const job=officeActivity.begin(revoke?"Revoking access…":"Saving access…",{write:true,freeze:true,button:revoke?revokeBtn:commit});
    let written=false;
    try{
-    await post("",[submitted]);written=true;
+    await post("",[submitted]);written=true;job.change("Checking permissions…");
     const rows=await smart("/history/"+encodeURIComponent(record._id));
     const latest=rows[0],b=latest?.body;
     if(!b||latest.version!==submitted.version+1||b.type!=="Access"||b.bin||b.Email!==email||b.Division!==record.Division||b.Status!==record.Status||b.Notes!==record.Notes){
@@ -103,7 +104,7 @@ const plans=(()=>{
     const msg=written?"Could not confirm the saved permission. Refresh to check before retrying.":e.message;
     if(options.isConnected&&dialog.open)fail(msg);else notify(msg)
    }finally{
-    busy=false;options.disabled=false;mail.disabled=false;division.disabled=editing;
+    job.end();busy=false;options.disabled=false;mail.disabled=false;division.disabled=editing;
     commit.disabled=written||active&&selected()===x.Notes;revokeBtn.disabled=written
    }
   }
@@ -158,12 +159,10 @@ const plans=(()=>{
  }
 
  async function storePlan(x){
-  if(busy)return;
-  busy=true;
-  try{await post("/plan",entry(x));dialog.close();await refresh();notify("Plan saved")}
-  catch(e){notify(e.message)}finally{busy=false}
+  return commitChanges("Saving plan…",()=>post("/plan",entry(x)),"Plan saved")
  }
  function editor(x={}){
+  const draftId=x._id||"plan-"+crypto.randomUUID();
   const creating=!x._id,canEdit=creating?admin||editDivisions.length:enabled(x);
   const fields={},grid=box("fields"),checks=box("checklist"),steps=structuredClone(x.steps||[]);
   const add=(k,c,caption=k)=>{fields[k]=c;c.disabled=!canEdit;const l=label(caption,c);if(k==="Title"||k==="Remarks")l.className="wide";grid.append(l)};
@@ -187,7 +186,7 @@ const plans=(()=>{
   }
   const buttons=row();
   if(canEdit)buttons.append(btn("Save plan",()=>{
-   const y={type:"Notes",_id:x._id||"plan-"+crypto.randomUUID(),_v:x._v||0,Date:x.Date||today(),steps:steps.filter(s=>s.text.trim())};
+   const y={type:"Notes",_id:draftId,_v:x._v||0,Date:x.Date||today(),steps:steps.filter(s=>s.text.trim())};
    for(const [k,c] of Object.entries(fields))y[k]=c.value.trim();
    if(!y.Title||!y.Division)return notify("Enter a title and division.");
    if(y.Status==="Completed"&&y.steps.some(s=>!s.done))return notify("Complete all steps before closing this plan.");

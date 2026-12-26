@@ -123,7 +123,7 @@
     results.append(node("p","Loading register…","empty"));
     panel.append(searchLabel,results);
     try {
-      const rows=await api("/excel-register/"+encodeURIComponent(sheet.name));
+      const rows=await officeActivity.during("Loading workbook…",()=>api("/excel-register/"+encodeURIComponent(sheet.name)),{delay:180});
       if(!panel.isConnected)return;
       function filter() {
         const term=search.value.trim().toLowerCase();
@@ -208,7 +208,7 @@
           confirm.disabled=cancel.disabled=true;
           info.textContent="Saving approved rows…";
           try {
-            lastReport=await sendWorkbook(review.file,review.reviewToken);
+            lastReport=await officeActivity.during("Saving approved rows…",()=>sendWorkbook(review.file,review.reviewToken),{write:true,button:confirm});
             pendingReview=null;
             file.value="";
             importing=false;
@@ -239,7 +239,7 @@
       file.disabled=reviewButton.disabled=true;
       status.textContent="Checking PR numbers and preparing the preview…";
       try {
-        pendingReview={...await sendWorkbook(chosen),file:chosen};
+        pendingReview={...await officeActivity.during("Reading workbook…",()=>sendWorkbook(chosen)),file:chosen};
         status.textContent="";
         draw();
       } catch(error) {status.textContent=error.message;}

@@ -1,0 +1,87 @@
+/* Interaction feedback stays out of the document flow and printed reports. */
+.work-status,.touch-wave,.offline-note{display:none}
+@media screen{
+ .work-status,.offline-note{
+  position:fixed;z-index:1100;box-sizing:border-box;pointer-events:none;inset:calc(12px + env(safe-area-inset-top)) 0 auto;
+  width:max-content;max-width:calc(100vw - 24px);margin:auto;overflow:hidden;
+  display:flex;align-items:center;gap:12px;padding:13px 19px 13px 15px;
+  border-radius:16px;border:1px solid #b1edff33;background:linear-gradient(120deg,#102b47,#16415b);
+  box-shadow:0 9px 30px #071d3636,0 2px 5px #0a244125;
+  font:600 14px/1.35 system-ui,sans-serif;color:white;text-align:left
+ }
+ .work-copy{display:grid;gap:2px}
+ .work-copy strong{color:white;font:inherit;overflow-wrap:anywhere}
+ .work-hint{font-size:12px;color:#c8e6f3;font-weight:450}
+ .work-hint:empty{display:none}
+ .work-spinner{box-sizing:border-box;width:21px;height:21px;flex:none;border-radius:50%;border:2.5px solid #bbefe346;border-top-color:#77f0d5;border-right-color:#77f0d5}
+ .work-status:not(.is-saved):after{content:"";position:absolute;inset:auto 0 0;height:3px;background:linear-gradient(90deg,transparent,#6af5d3,transparent)}
+ .is-saved.work-status{background:#05675f}
+ .is-saved .work-spinner{border:0;background:#bafce3;display:grid;place-items:center}
+ .is-saved .work-spinner:before{content:"";width:5px;height:10px;margin-top:-3px;transform:rotate(45deg);border:solid #096556;border-width:0 2px 2px 0}
+ .offline-note{inset:auto 0 calc(var(--dock,0px) + 10px);background:#812f18}
+ dialog.is-committing{cursor:progress}
+ dialog.is-committing:after{content:"";position:fixed;inset:0;z-index:1080;pointer-events:none;background:#18375516}
+ dialog.is-committing .work-status{inset:0;margin:auto;height:fit-content;max-width:min(360px,calc(100vw - 52px));padding:17px 21px;box-shadow:0 14px 50px #122d4b40}
+ .smart-office #heading .sync-time{display:block;margin:2px 0 0;font-size:11px;font-weight:500;color:#4c6982}
+ @media(max-width:760px){.smart-office #heading .sync-time{display:none}}
+ dialog.is-committing :is(#top,.dialog-head){box-shadow:inset 0 -3px 0 #0caa91}
+ .is-waiting,dialog.is-committing .primary{cursor:progress;opacity:.8}
+ button.is-waiting:before{content:"";display:inline-block;vertical-align:middle;width:13px;height:13px;margin-right:7px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent}
+ .touch-wave{position:fixed;pointer-events:none;display:block;z-index:1090}
+ .sync-time{font-size:12px;color:#476581;margin:0 3px 9px}
+ #notice .retry-sync{margin-left:10px;padding:5px 12px;min-height:34px}
+ .smart-office #top small:not(:empty){background:#fff1e9;border-radius:9px;padding:9px 12px;overflow-wrap:anywhere;max-width:100%}
+ .smart-office #top small:empty{display:none}
+ .smart-office #toast:not(:empty){border-radius:13px;box-shadow:0 6px 28px #0b243040;max-width:min(440px,94vw);overflow-wrap:anywhere}
+ .smart-office #content.starting{margin:18px 0;display:grid;gap:14px;color:#31526b}
+ .starting .placeholder-line{background:linear-gradient(105deg,#e2ebf3 29%,#f8fbff 45%,#e2ebf3 61%);background-size:280% 100%;height:66px;border-radius:14px}
+ .starting .placeholder-line:first-child{height:145px}
+}
+@keyframes work-turn{to{transform:rotate(360deg)}}
+@keyframes work-slide{from{transform:translateX(-96%)}to{transform:translateX(96%)}}
+@keyframes work-glint{from{background-position:110% 0}to{background-position:-50% 0}}
+@keyframes work-arrive{from{opacity:0;translate:0 -7px;scale:.98}}
+@keyframes work-rise{from{opacity:0;translate:0 9px}}
+@keyframes work-fade{from{opacity:0}}
+@keyframes work-check{0%{scale:.5}65%{scale:1.17}}
+@keyframes work-bars{from{background-size:0% 100%}to{background-size:100% 100%}}
+@media screen and (prefers-reduced-motion:no-preference){
+ .work-spinner,button.is-waiting:before{animation:work-turn .8s linear infinite}
+ .work-status:not(.is-saved):after{animation:work-slide 1.6s ease-in-out infinite}
+ .work-status,.offline-note{animation:work-arrive .19s ease-out}
+ .work-status.is-saved .work-spinner{animation:work-check .32s ease-out}
+ .starting .placeholder-line{animation:work-glint 1.5s linear infinite}
+ .smart-office dialog[open]:not(.phone-sheet,.print-dialog),.classic-office dialog[open]{animation:work-fade .18s ease-out}
+ .smart-office dialog[open]::backdrop,.classic-office dialog[open]::backdrop{animation:work-fade .2s ease-out}
+ .smart-office article,.classic-office #dialogBody,.smart-office #toast:not(:empty),.smart-office .plan-card,.smart-office .access-hero,.smart-office .register-extras[open]>:not(summary){animation:work-rise .23s ease-out}
+ .smart-office .bars button{background-repeat:no-repeat;animation:work-bars .65s cubic-bezier(.16,.8,.3,1)}
+ .smart-office :is(.tile,.plan-card,nav button,.quick-registers button,.status-tabs button,.primary),.classic-office :is(.metric,nav a,.primary){transition:translate .18s ease,box-shadow .2s,background-color .18s,color .18s,border-color .18s}
+ .smart-office :is(input,textarea,select),.classic-office :is(input,textarea,select){transition:box-shadow .16s,border-color .16s}
+ .smart-office nav button.active,.classic-office nav a[aria-current=page]{animation:work-fade .22s ease-out}
+ .smart-office .data-row{transition:background-color .15s ease}
+ @media(min-width:761px){
+  .smart-office .tile,.classic-office .metric{animation:work-rise .28s ease-out backwards}
+  .smart-office .tile:nth-child(2),.classic-office .metric:nth-child(2){animation-delay:.035s}
+  .smart-office .tile:nth-child(3),.classic-office .metric:nth-child(3){animation-delay:.07s}
+  .smart-office .tile:nth-child(4),.classic-office .metric:nth-child(4){animation-delay:.105s}
+  .smart-office .tile:nth-child(n+5){animation-delay:.14s}
+ }
+ @media(hover:hover) and (pointer:fine){
+  .smart-office :is(.tile,.plan-card,.primary):not(:disabled):hover,.classic-office :is(.metric,.primary):not(:disabled):hover{translate:0 -2px;box-shadow:0 6px 18px #15365919}
+  .smart-office nav button:hover,.classic-office nav a:hover{translate:3px 0}
+ }
+}
+@media screen and (max-width:760px){
+ .smart-office #top:has(small:not(:empty)){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ .smart-office #top:has(small:not(:empty)) h2{max-width:none}
+ .smart-office #top small:not(:empty){grid-column:1/-1;grid-row:2;font-size:13px;max-height:18dvh;overflow:auto}
+ .smart-office dialog form:has(button[type=submit]){padding-bottom:8px}
+}
+@media screen and (prefers-reduced-motion:no-preference){
+ .phone-dock:before{content:"";width:12%;height:3px;background:#059682;position:absolute;border-radius:0 0 6px 6px;top:0;left:4%;transition:translate .26s cubic-bezier(.25,.8,.25,1),opacity .2s;pointer-events:none}
+ .phone-dock:not(:has([aria-current])):before{opacity:0}
+ .phone-dock:has(button:nth-child(2)[aria-current]):before{translate:166.667% 0}
+ .phone-dock:has(button:nth-child(3)[aria-current]):before{translate:333.333% 0}
+ .phone-dock:has(button:nth-child(4)[aria-current]):before{translate:500% 0}
+ .phone-dock:has(button:nth-child(5)[aria-current]):before{translate:666.667% 0}
+}

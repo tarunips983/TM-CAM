@@ -81,9 +81,13 @@ async function sendQueue(){
  if(running||scanning)return;
  const destinationDivision=writeDivision();
  running=true;stopAfter=false;
+ const total=queue.filter(item=>item.state==="Ready").length;
+ const task=officeActivity.begin("Preparing files…",{write:true,delay:250});
+ let index=0;
  try{
   for(let item of queue){
    if(stopAfter)break;if(item.state!=="Ready")continue;
+   task.change("Filing "+(++index)+" of "+total+"…");
    item.state="Reading";queueRender?.();
    try{
     const data=new FormData();if(!admin)data.append("division",destinationDivision);data.append("folder",item.folder);data.append("filename",item.name);data.append("file",item.file);
@@ -92,7 +96,7 @@ async function sendQueue(){
    }catch(err){item.state="Failed";item.note=err.message}
    queueRender?.()
   }
- }finally{running=false;queueRender?.();await refresh()}
+ }finally{task.end();running=false;queueRender?.();await refresh()}
 }
 function fileIntake(){
  let choose=input("","file"),folder=input("","file");choose.multiple=folder.multiple=true;

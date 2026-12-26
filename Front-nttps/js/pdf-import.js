@@ -79,11 +79,17 @@ const pdfImport=(()=>{
  async function start(single=null){
   if(active||scanningDrop)return;
   active=true;pause=false;paint();
+  const batch=(single?[single]:jobs).filter(j=>j.state==="Queued");
+  const task=officeActivity.begin("Preparing import…",{write:true,delay:250});
   try{
    const target=writeDivision();
-   for(const j of single?[single]:jobs){if(pause)break;if(j.state==="Queued"){j.division=target;await process(j)}}
+   for(const [index,j] of batch.entries()){
+    if(pause)break;
+    task.change("Processing "+(index+1)+" of "+batch.length+"…");j.division=target;await process(j)
+   }
   }finally{
-   if(jobs.some(j=>j.state==="Saved"||j.state==="Filed"))await refresh();
+   task.end();
+   if(batch.some(j=>j.state==="Saved"||j.state==="Filed"))await refresh();
    active=false;paint()
   }
  }

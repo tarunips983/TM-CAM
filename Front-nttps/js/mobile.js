@@ -1,7 +1,7 @@
 "use strict";
 // The drawer and input handling are shared with the Classic dashboard.
 window.officePhone=(()=>{
- const phone=matchMedia("(max-width:760px)"),reduced=matchMedia("(prefers-reduced-motion:reduce)");
+ const phone=matchMedia("(max-width:760px)");
  const paths={
   Home:"M3 10 12 3l9 7v10H15v-6H9v6H3Z",
   Work:"M3 7h18v13H3ZM8 7V4h8v3M3 12h18M11 12v2h2v-2",
@@ -79,6 +79,7 @@ window.officePhone=(()=>{
   const d=E("dialog",null,"phone-sheet"),heading=E("h2",title);
   d.setAttribute("aria-label",title);
   d.append(box("sheet-caption",heading,action("Close actions","close",()=>d.close())));
+  if(title==="More actions"&&officeActivity.syncText())d.append(E("p",officeActivity.syncText(),"sync-time"));
   if(withSort){
    const layout=by("content").querySelector(".desk-tools select").cloneNode(true);layout.value=mode;layout.onchange=()=>{mode=layout.value;d.close();draw()};d.append(label("Register view",layout));
    const sortBy=opt(["Date","_at","Title","Amount","Status","Due date","PR number","PO number"],sort);
@@ -122,6 +123,8 @@ window.officePhone=(()=>{
   });
  }
  function heading(h){
+  const meta=h.querySelector("h1")?.parentElement;
+  if(meta)meta.append(E("span",officeActivity.syncText(),"sync-time"));
   for(const item of dock.children){
    if(item.dataset.page===view&&!query)item.setAttribute("aria-current","page");else item.removeAttribute("aria-current")
   }
@@ -137,6 +140,7 @@ window.officePhone=(()=>{
   }
   const secondary=Array.from(h.querySelectorAll("button:not(.primary):not(.mobile-filters):not(.phone-upload)"));
   for(const b of secondary)b.classList.add("secondary-phone");
+  officeActivity.syncLabel();
   if(secondary.length)h.append(action("More actions","more",()=>sheet("More actions",secondary),"phone-only"));
  }
  function tools(top,bar){
@@ -165,8 +169,7 @@ window.officePhone=(()=>{
   }
  }
  function animateView(){
-  if(!phone.matches||reduced.matches)return;
-  by("content").animate([{opacity:.6,transform:"translateY(7px)"},{opacity:1,transform:"none"}],{duration:215,easing:"ease-out"})
+  officeActivity.enter(by("content"))
  }
  return {classic,start,heading,tools,overview,animateView,closeDrawer:()=>close()}
 })();

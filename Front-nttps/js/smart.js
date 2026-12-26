@@ -29,13 +29,37 @@ function divisionPicker(){
  return label("Save to division",s)
 }
 const content=$("#content"),dialog=$("dialog"),article=$("article"),smart=(url="",params={})=>tmRequest("/smart"+url,params).then(r=>r.json()),post=(url,data)=>smart(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
-function notify(t){if(dialog.open){$("#top small").textContent=t;return}clearTimeout(timeout);$("#toast").textContent=t;timeout=setTimeout(()=>$("#toast").textContent="",5500)}
-function modal(title,...parts){$("#top").replaceChildren(E("h2",title),E("small","","bad"),btn("Close",()=>dialog.close()));article.replaceChildren(...parts);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;return article}
+function notify(t){if(dialog.open){const issue=$("#top small");issue.setAttribute("role","alert");issue.textContent=t;return}clearTimeout(timeout);$("#toast").textContent=t;timeout=setTimeout(()=>$("#toast").textContent="",5500)}
+function modal(title,...parts){dialog.oncancel=null;dialog.onkeydown=null;$("#top").replaceChildren(E("h2",title),E("small","","bad"),btn("Close",()=>dialog.close()));article.replaceChildren(...parts);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;return article}
 function table(headers,rows){let t=E("table"),h=t.createTHead().insertRow();for(let v of headers){let th=E("th");th.append(v);h.append(th)}let b=t.createTBody();for(let a of rows){let r=b.insertRow();for(let v of a)r.insertCell().append(v??"—")}return box("scroll",t)}
 function download(filename,data){let a=E("a");a.download=filename;a.href=URL.createObjectURL(data);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
 function csv(a,title=view){const keys=uniq(a.flatMap(x=>Object.keys(x).filter(k=>!k.startsWith("_")))),quote=v=>{let s=typeof v==="object"?JSON.stringify(v):String(v??"");return '"'+(/^[\s]*[=+@-]/.test(s)?"'":"")+s.replaceAll('"','""')+'"'};download(title+".csv",new Blob(["\ufeff"+[keys,...a.map(x=>keys.map(k=>x[k]))].map(r=>r.map(quote).join(",")).join("\r\n")],{type:"text/csv"}))}
 const entry=x=>({id:x._id||crypto.randomUUID(),version:x._v||0,body:Object.fromEntries(Object.entries(x).filter(([k])=>!k.startsWith("_")))}),unpack=r=>({...r.body,_id:r.id,_v:r.version,_at:r.changed,_by:r.actor,_batch:r.batch});
-async function save(a){if(busy)return;busy=true;try{await post("",a.map(entry));dialog.close();picked.clear();await refresh();notify("Saved · "+a.length+" record(s)")}catch(e){notify(e.message)}finally{busy=false}}
+async function commitChanges(label,write,saved,button){
+ if(busy){notify("A save is already running. Wait for confirmation.");return false}
+ if(!navigator.onLine){notify("You’re offline. Reconnect and save again.");return false}
+ busy=true;
+ const wasOpen=dialog.open,task=officeActivity.begin(label,{write:true,freeze:wasOpen,button});
+ if(wasOpen)$("#top small").textContent="";
+ let confirmed=false;
+ try{
+  await write(task);confirmed=true
+ }catch(e){notify(officeActivity.problem(e,true))}
+ finally{busy=false;task.end(confirmed?saved:null)}
+ if(!confirmed)return false;
+ if(wasOpen&&dialog.open)dialog.close();
+ picked.clear();
+ await refresh({afterSave:true});
+ return true
+}
+function save(a,prepare,button){
+ const count=a.length;
+ return commitChanges(count===1?"Saving record…":"Saving "+count+" records…",async task=>{
+  if(prepare)await prepare(task);
+  task.change(count===1?"Saving record…":"Saving "+count+" records…");
+  await post("",a.map(entry))
+ },count===1?"Record saved":count+" records saved",button)
+}
 const settings=k=>live.filter(x=>x.type==="Settings"&&x.Category===k),values=k=>uniq(live.map(x=>x[k])).sort(),refKey=t=>({"PR":"PR number","PO":"PO number",Drawings:"Drawing number",Spares:"SAP material code","Master work":"Work ID"})[t];
 function recordId(t,n){return t+"-"+encodeURIComponent(norm(n))}
 function legacy(data){
@@ -48,23 +72,48 @@ function legacy(data){
 
  return rows
 }
-async function refresh(){
+let refreshId=0,hasLoaded=false,loading=false,currentRead;
+async function refresh({background=false,afterSave=false}={}){
+ if(background&&(loading||busy||document.querySelector("dialog[open], input:focus,textarea:focus,[contenteditable=true]:focus")))return;
+ const id=++refreshId;
+ currentRead?.end();loading=true;
+ const task=currentRead=officeActivity.begin(!hasLoaded?"Opening Smart Office…":afterSave?"Updating registers…":"Refreshing records…",{delay:background?2000:afterSave?300:0});
+ const notice=$("#notice");
+ function warning(text){
+  notice.replaceChildren(E("span",text),btn("Retry",()=>refresh(),"retry-sync"))
+ }
  try{
- const s=await smart();admin=s.admin;person=s.name;plans.setup(s);readDivisions=s.allowed||[];
- if(!canWrite()&&importTabs.includes(view))view="Master work";
+ const s=await smart();if(id!==refreshId)return;
  let rows=s.rows.map(unpack),ids=new Set(rows.map(x=>x._id));
  const failed=[];
- if(admin){const read=async p=>{try{let result=await (await tmRequest(p)).json();if(Array.isArray(result))return result}catch{}failed.push(p);return []};
+ if(s.admin){const read=async p=>{try{let result=await (await tmRequest(p)).json();if(Array.isArray(result))return result}catch{}failed.push(p);return []};
  const data=await Promise.all(["/records","/estimates","/work-actions","/excel-register"].map(read));
  data[3]=await Promise.all(data[3].filter(x=>/amc/i.test(x.name)).map(async x=>[x,await read("/excel-register/"+encodeURIComponent(x.name))]));
+ if(id!==refreshId)return;
  rows.push(...legacy(data).filter(x=>!ids.has(x._id)))}
- $("#notice").textContent=failed.length?"Some sources unavailable: "+failed.join(", "):"";
+ admin=s.admin;person=s.name;plans.setup(s);readDivisions=s.allowed||[];
+ if(!canWrite()&&importTabs.includes(view))view="Master work";
+ notice.replaceChildren();
+ if(failed.length)warning("Some registers are unavailable. Totals may be incomplete.");
+ content.classList.remove("starting");
  projectRegisters(rows);all=rows;live=all.filter(x=>!x.bin);deskAliases=settings("Abbreviation");render()
- }catch(e){content.replaceChildren(E("p",e.message),btn("Retry",refresh))}
+ hasLoaded=true;
+ if(!failed.length)officeActivity.synced();
+ return !failed.length
+ }catch(e){
+  if(id!==refreshId)return;
+  content.classList.remove("starting");
+  const blocked=e.status===401||e.status===403;
+  if(blocked){all=live=[];hasLoaded=false;admin=false;if(dialog.open)dialog.close()}
+  if(!hasLoaded)content.replaceChildren(E("p",officeActivity.problem(e)),btn("Retry",()=>refresh()));
+  else warning(afterSave?"Your changes were saved. Retry to update the register.":"Refresh failed. Showing previous data.");
+  return false
+ }finally{task.end();if(id===refreshId)loading=false}
 }
 
 const business=x=>!["Access","Settings"].includes(x.type),find=id=>all.find(x=>x._id===id),matches=(x,q)=>{if(!q)return true;let text=norm(JSON.stringify(x));return q.split("|").some(group=>norm(group).split(/\s+/).every(w=>text.includes(w)||deskAliases.some(a=>norm(a.Title)===w&&a.Options&&text.includes(norm(a.Options)))))};
-function go(t,fn=null){resetDesk();chosenFolder="";favoriteOnly=false;selectedUpload=null;if(importTabs.includes(t)&&canCreate())selectedDivision=writeDivision();
+let searchDelay;
+function go(t,fn=null){if(searchDelay)clearTimeout(searchDelay);resetDesk();chosenFolder="";favoriteOnly=false;selectedUpload=null;if(importTabs.includes(t)&&canCreate())selectedDivision=writeDivision();
  if(["Notes","Access","Documents","Others",...importTabs].includes(t))f={};view=t;focus=fn;mode=matchMedia("(max-width:760px)").matches?"Cards":"Table";query="";$("#search").value="";globalThis.officePhone?.closeDrawer();picked.clear();for(let k of ["Status","Equipment","Owner","Vendor","PR number","PO number"])delete f[k];render();globalThis.officePhone?.animateView();scrollTo(0,0);if(t==="Notes"&&!admin)refresh()}
 function filtered(){return sortRows((view==="Recycle bin"?all.filter(x=>x.bin):live).filter(x=>{
  if(view==="Access"||view==="Settings")return x.type===view&&matches(x,query);
@@ -220,17 +269,42 @@ function edit(seed){
  if(["Indents","Estimates","PR","PO","WO","Rate contracts","Quotation"].includes(t)){form.append(row(E("h3","Items · rates in ₹"),btn("+ Line",()=>{lines.push({});showLines()})),grid);if(lines.length)showLines()}
  form.append(E("h3",t+" details"),more);
  if(business(x))form.append(label("Attach documents · 12 MB each",files));
- let submit=E("button","Save record","primary");submit.type="submit";form.append(totals,submit);form.oninput=update;
- form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{
+ const uploadCache=new Map(),draftId=crypto.randomUUID();
+ let submit=E("button","Save record","primary");submit.type="submit";form.append(totals,submit);
+ form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;if(busy)return notify("Please wait for the previous save to finish.");submit.disabled=true;try{
  collect();if(t==="Master work"&&!x["Work ID"])x.Ref=x["Work ID"]="W-"+crypto.randomUUID().slice(0,8).toUpperCase();validate(x);
  if(t==="Workflow"&&["Returned","On Hold","Cancelled","Reopened","Resubmitted"].includes(x.Status)&&!x.Reason)throw Error("Record the reason for this movement.");
  if(isNew&&["PR","PO"].includes(t))x._id=recordId(t,keyOf(x));
  if(t==="Indents"&&live.some(y=>["Indents","PO"].includes(y.type)&&!done(y)&&x._id!==y._id&&((x["Material code"]&&x["Material code"]===y["Material code"])||norm(name(y))===norm(x.Title)))&&!confirm("Similar pending requirement or order found. Continue?"))return;
  if(seed.Stage!==x.Stage&&seed._id&&x.Stage)x["Pending since"]=today();
- if(files.files.length){if(admin&&t==="Documents"&&x.files?.length&&confirm("Replace the current files? Previous versions remain in History."))x.files=[];x.files=[...(x.files||[])];for(let file of files.files)x.files.push(await upload(file,"/attachment",x.Division));files.value=""}
- await save([x])
+ const chosen=Array.from(files.files),replace=chosen.length&&admin&&t==="Documents"&&x.files?.length&&confirm("Replace the current files? Previous versions remain in History.");
+ const record={...x,_id:x._id||draftId};
+ await save([record],async task=>{
+  if(!chosen.length)return;
+  const attached=replace?[]:[...(x.files||[])];
+  for(const [index,file] of chosen.entries()){
+   task.change("Uploading attachment "+(index+1)+" of "+chosen.length+"…");
+   const prior=uploadCache.get(file);
+   if(!prior||prior.division!==x.Division)uploadCache.set(file,{division:x.Division,item:await upload(file,"/attachment",x.Division)});
+   attached.push(uploadCache.get(file).item)
+  }
+  record.files=attached
+ },submit)
  }catch(e){notify(e.message)}finally{submit.disabled=false}};
- modal((isNew?"New ":"Edit ")+t,form);update()
+ modal((isNew?"New ":"Edit ")+t,form);update();
+ const dirty=()=>{form.dataset.dirty="true"};
+ form.oninput=()=>{dirty();update()};
+ form.onclick=e=>{if(e.target.matches("button[type=button]")&&["+ Line","Remove"].includes(e.target.textContent))dirty()};
+ const canLeave=()=>!form.dataset.dirty||confirm("Discard your unsaved changes?");
+ dialog.oncancel=e=>{if(busy||!canLeave())e.preventDefault()};
+ $("#top button").onclick=()=>{if(!busy&&canLeave())dialog.close()};
+ submit.title="Save record (Ctrl or Command + S)";
+ submit.setAttribute("aria-keyshortcuts","Control+s Meta+s");
+ dialog.onkeydown=e=>{
+  if(form.isConnected&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){
+   e.preventDefault();if(!submit.disabled&&!busy&&!e.repeat)form.requestSubmit(submit)
+  }
+ }
 }
 function linked(x,y){if(x._id===y._id)return false;if(x.parent===y._id||y.parent===x._id)return true;return ["Work ID","PR number","PO number","Equipment","Tender number","Drawing number"].some(k=>{let vals=z=>[z[k],z[k.replace(" number"," references")]].filter(Boolean).flatMap(s=>String(s).split(/[,;\n]/).map(norm)).filter(Boolean);return vals(x).some(a=>vals(y).includes(a))})}
 function child(x,type){let a={type,parent:x._id,Title:name(x)};for(let k of ["Division","Sub-division","Unit","Section","PR number","PO number","Work ID","Equipment","Vendor","Owner","Budget head","FY"])if(x[k])a[k]=x[k];if(type==="Workflow")a.Stage=x.Stage;if(type==="Quotation")a["Tender number"]=x.Ref;return a}
@@ -265,12 +339,12 @@ function detail(x){
  for(let file of x.files||[]){
  const actions=row();
  if(canView(file))actions.append(btn(file.archived?"View previous version":"View file",()=>viewFile(x,file),"primary"));
- panel.append(actions);actions.append(btn((file.archived?"Previous · ":"Download ")+file.name,async()=>{try{download(file.name,await(await tmRequest("/smart/attachment/"+encodeURIComponent(x._id)+"/"+file.key)).blob())}catch(e){notify(e.message)}}))}
+ panel.append(actions);actions.append(btn((file.archived?"Previous · ":"Download ")+file.name,async()=>{try{download(file.name,await officeActivity.during("Preparing download…",async()=>(await tmRequest("/smart/attachment/"+encodeURIComponent(x._id)+"/"+file.key)).blob()))}catch(e){notify(e.message)}}))}
  panel.append(box("grid",...Object.entries(x).filter(([k,v])=>!k.startsWith("_")&&k!=="parent"&&v!=null&&v!==""&&typeof v!=="object").map(([k,v])=>box("panel",E("small",k),E("b",v)))));
  if(links.length){panel.append(E("h2","Related history"),btn("Compare linked records",()=>compare([x,...links])),table(["Date","Register","Title","Status","Amount"],links.sort((a,b)=>String(b.Date).localeCompare(String(a.Date))).map(y=>[y.Date,y.type,btn(name(y),()=>detail(y)),y.Status,y.Amount?money(y.Amount):"—"])))}
 }
-async function historyFor(x){try{let a=await smart("/history/"+encodeURIComponent(x._id));modal("Version history",table(["Revision","Saved","Editor","Stage","Status","Days",""],a.map((r,i)=>[r.version,new Date(r.changed).toLocaleString("en-IN"),r.actor,r.body.Stage,r.body.Status,days(r.changed,a[i-1]?.changed||new Date().toISOString()),btn("Inspect",()=>modal("Revision "+r.version,E("pre",JSON.stringify(r.body,null,2)),btn("Restore as new version",()=>{if(confirm("Restore this revision?"))save([{...r.body,_id:x._id,_v:x._v}])})))]))) }catch(e){notify(e.message)}}
-function batches(){let a=Object.values(Object.groupBy(all.filter(x=>x._batch),x=>x._batch)).sort((a,b)=>b[0]._at.localeCompare(a[0]._at));content.append(E("p","Latest batches by current record. Rollback is atomic and stops if a record changed later."),table(["Time","Editor","Source","Current records",""],a.map(arr=>{let x=arr[0];return [x._at,x._by,x.Source||"Manual",arr.length,btn("Undo batch",async()=>{if(confirm("Reverse the entire batch including linked changes?"))try{await post("/undo/"+x._batch,{});await refresh()}catch(e){notify(e.message)}})]})))}
+async function historyFor(x){try{let a=await officeActivity.during("Loading history…",()=>smart("/history/"+encodeURIComponent(x._id)));modal("Version history",table(["Revision","Saved","Editor","Stage","Status","Days",""],a.map((r,i)=>[r.version,new Date(r.changed).toLocaleString("en-IN"),r.actor,r.body.Stage,r.body.Status,days(r.changed,a[i-1]?.changed||new Date().toISOString()),btn("Inspect",()=>modal("Revision "+r.version,E("pre",JSON.stringify(r.body,null,2)),btn("Restore as new version",()=>{if(confirm("Restore this revision?"))save([{...r.body,_id:x._id,_v:x._v}])})))]))) }catch(e){notify(e.message)}}
+function batches(){let a=Object.values(Object.groupBy(all.filter(x=>x._batch),x=>x._batch)).sort((a,b)=>b[0]._at.localeCompare(a[0]._at));content.append(E("p","Latest batches by current record. Rollback is atomic and stops if a record changed later."),table(["Time","Editor","Source","Current records",""],a.map(arr=>{let x=arr[0];return [x._at,x._by,x.Source||"Manual",arr.length,btn("Undo batch",async()=>{if(confirm("Reverse the entire batch including linked changes?"))try{await commitChanges("Reversing batch…",()=>post("/undo/"+x._batch,{}),"Batch reversed")}catch(e){notify(e.message)}})]})))}
 function compare(a){
  if(a.length<2)return notify("Select at least two records.");
  let keys=uniq(a.flatMap(x=>Object.keys(x))).filter(k=>!k.startsWith("_")&&a.some(x=>x[k]!=null&&x[k]!==""&&typeof x[k]!=="object")),v=a.map(x=>num(x.Amount)),quotes=a.filter(x=>x.type==="Quotation"&&/^(yes|compliant)$/i.test(x["Technical compliance"])&&x["Total landed cost"]!=null).sort((a,b)=>num(a["Total landed cost"])-num(b["Total landed cost"]));
@@ -367,7 +441,7 @@ function prepare(plans,source){
 function excel(){
  let file=input("","file");file.accept=".xlsx";let area=box("");content.append(box("panel",E("h2","Review workbook"),...(admin?[]:[divisionPicker()]),E("p","Choose an authorized .xlsx file up to 12 MB and 10,000 rows. Review each sheet, mapped columns and changes before saving. Blank cells never replace saved values."),file),area);
  file.onchange=async()=>{if(!file.files[0])return;area.textContent="Reading workbook…";try{
- const source=file.files[0].name,plans=(await upload(file.files[0],"/preview")).map(guess);area.replaceChildren();
+ const source=file.files[0].name,plans=(await officeActivity.during("Reading workbook…",()=>upload(file.files[0],"/preview"))).map(guess);area.replaceChildren();
  for(let plan of plans){
  let {sheet}=plan,s=opt(destinations,plan.type,"Skip sheet"),h=opt(sheet.rows.slice(0,60).map(r=>String(r.line)),String(sheet.rows[plan.index]?.line||""),"Heading row"),d=E("details");d.append(E("summary",sheet.name+" · "+sheet.rows.length+" rows"));let mapping=box("fields");function map(){mapping.replaceChildren();sheet.rows[plan.index]?.cells.forEach((v,j)=>{let e=opt(keys,plan.map[j],"Ignore");e.onchange=()=>plan.map[j]=e.value;mapping.append(label((j+1)+". "+v,e))})}
  s.onchange=()=>plan.type=s.value;h.onchange=()=>{plan.index=Math.max(0,sheet.rows.findIndex(r=>String(r.line)===h.value));plan.map=sheet.rows[plan.index].cells.map(headerKey);map()};map();d.append(mapping);area.append(box("panel",row(E("b",sheet.name),label("Register",s),label("Heading row",h)),d))
@@ -454,9 +528,31 @@ function assistant(){
  q.onkeydown=e=>{if(e.key==="Enter")ask()};modal("Ask office",E("p","Rule-based shortcuts and keyword search · No external AI, live SAP or eOffice connection."),row(...suggestions.map(v=>btn(v,()=>{q.value=v;ask()}))),row(q,btn("Search",ask,"primary")),out);q.focus()
 }
 $("#assist").onclick=assistant;$("#exit").onclick=()=>{for(let k of ["adminToken","loggedUser","isAdmin","rememberToken"])localStorage.removeItem(k);location.assign("login.html")};
-$("#search").oninput=e=>{resetDesk();if(!query&&matchMedia("(max-width:760px)").matches)mode="Cards";query=e.target.value;focus=null;picked.clear();if(query&&["Settings","Access","Recycle bin","Notes"].includes(view))view="Master work";render()};
+function runSearch(){
+ clearTimeout(searchDelay);
+ const next=$("#search").value;
+ if(next===query)return;
+ resetDesk();if(!query&&matchMedia("(max-width:760px)").matches)mode="Cards";
+ query=next;focus=null;picked.clear();
+ if(query&&["Settings","Access","Recycle bin","Notes"].includes(view))view="Master work";
+ render()
+}
+$("#search").oninput=e=>{
+ clearTimeout(searchDelay);
+ if(!e.isComposing){if(!e.target.value||live.length<500)runSearch();else searchDelay=setTimeout(runSearch,160)}
+};
+$("#search").oncompositionend=runSearch;
+$("#search").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)runSearch()};
 deskStart();
 window.addEventListener("beforeunload",protectQueue);
-window.addEventListener("focus",()=>{if(!admin&&!importTabs.includes(view)&&!busy&&!query&&!document.querySelector("dialog[open]"))refresh()});
-if(!localStorage.getItem("adminToken"))location.replace("login.html?redirect=smart.html");else refresh();
-setInterval(()=>{if(!document.hidden&&!dialog.open&&!document.querySelector(".writer[open]")&&!busy&&view==="Overview"&&!query)refresh()},60000);
+window.addEventListener("beforeunload",e=>{
+ if(dialog.open&&article.querySelector("form[data-dirty]")){e.preventDefault();e.returnValue=""}
+});
+window.addEventListener("focus",()=>{if(!admin&&!importTabs.includes(view)&&!busy&&!query&&!document.querySelector("dialog[open]"))refresh({background:true})});
+if(!localStorage.getItem("adminToken"))location.replace("login.html?redirect=smart.html");
+else{
+ content.classList.add("starting");
+ for(let i=0;i<4;i++)content.append(box("placeholder-line"));
+ refresh()
+}
+setInterval(()=>{if(!document.hidden&&!dialog.open&&!document.querySelector(".writer[open]")&&!busy&&view==="Overview"&&!query)refresh({background:true})},60000);

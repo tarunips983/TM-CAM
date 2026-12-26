@@ -21,6 +21,7 @@ function change(next){HTMLFormElement.prototype.reset.call(form);mode=next;sent=
 async function request(path,body){const r=await fetch("https://nttps-backend.onrender.com"+path,{method:"POST",redirect:"error",cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(85000)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.message||"The service is unavailable. Try again.");return j;}
 async function submit(resending=false){
   if(working)return;working=true;for(const b of form.querySelectorAll("button"))b.disabled=true;
+  const task=officeActivity.begin(mode==="login"?"Signing in…":mode==="setup"||sent&&!resending?"Saving password…":"Sending recovery code…",{button:get("submit")});
   get("status").textContent="Connecting to the portal…";const email=fields.email.value.trim().toLowerCase(),password=fields.password.value;
   try{
     if(mode==="login"){
@@ -45,7 +46,7 @@ async function submit(resending=false){
     const j=await request("/password-reset",{email,otp:fields.code.value.trim(),newPassword:password});
     change("login");fields.email.value=email;get("status").textContent=j.message+" You can now sign in.";
   }catch(e){get("status").textContent=e.name==="TypeError"||e.name==="TimeoutError"?"The portal could not connect. Try again in a moment.":e.message;}
-  finally{working=false;for(const b of form.querySelectorAll("button"))b.disabled=false;}
+  finally{task.end();working=false;for(const b of form.querySelectorAll("button"))b.disabled=false;}
 }
 form.onsubmit=e=>{e.preventDefault();submit();};get("register").onclick=()=>{if(setupToken)change("setup");else get("status").textContent=instructions};
 get("reset").onclick=()=>change("reset");

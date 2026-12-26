@@ -79,6 +79,7 @@ function openLetter(x,template,makeText,resume=false,source=null){
  const old=source||(existing?x.Document:null);
  const pop=E("dialog",null,"writer"),canvas=box("paper-space"),paper=box("letter-body"),tools=box("writer-tools"),tabs=box("writer-tabs"),status=E("span"),count=E("span"),hint=E("span"),caption=input(existing?x.Title:template.value+" – "+(x.Title||"Draft"));
  const heading=box("writer-title"),foot=box("writer-foot"),ribbon=box("writer-ribbon",tabs,tools);
+ let draftId=crypto.randomUUID();
  let editing=existing?x:null,dirty=false,saving=false,selection=null,cell=null,anchor=null,undo=[],redo=[],timer,wide=!!old?.wide,margin=old?.margin||20,zoom=1,lastTab="Home",storedTemplate=old?.template||template.value;
  const choice=(items,value,labelText,fn)=>{let s=opt(items,value,labelText);s.remove(0);s.title=labelText;s.setAttribute("aria-label",labelText);s.onchange=()=>fn(s.value);return s};
  caption.setAttribute("aria-label","Draft title");caption.className="draft-title";
@@ -257,19 +258,22 @@ function openLetter(x,template,makeText,resume=false,source=null){
  async function storeDraft(){
   if(!mayWrite()||saving)return;
   if(!caption.value.trim())return showHint("Give your draft a title first.");
-  saving=true;measure();let version=revision;
-  const record={...(editing||{...child(x,"Outward"),Date:today(),Status:"Draft",Division:x.Division||writeDivision(),"Sub-division":x["Sub-division"]||f["Sub-division"]||""}),Title:caption.value.trim(),Remarks:paper.innerText,Document:{content:read(),template:template.value,wide,margin,revision:1}};
-  const item=entry(record);
+  saving=true;let version=revision;
+  const job=source?null:officeActivity.begin("Saving letter…",{write:true});
   try{
+  measure();
+  const record={...(editing||{...child(x,"Outward"),_id:draftId,Date:today(),Status:"Draft",Division:x.Division||writeDivision(),"Sub-division":x["Sub-division"]||f["Sub-division"]||""}),Title:caption.value.trim(),Remarks:paper.innerText,Document:{content:read(),template:template.value,wide,margin,revision:1}};
+  const item=entry(record);
    if(source){
     editing=await source.save(editing,exportLetterDocx(paper,caption.value,wide,margin,true));
     savedHere=true;dirty=revision!==version;showHint("Saved file version "+editing._v);return
    }
    await post("",[item]);savedHere=true;editing={...record,_id:item.id,_v:item.version+1};dirty=revision!==version;
    showHint("Saved to Outward · version "+editing._v);
-   await refresh()
-  }catch(e){showHint(e.message)}
-  finally{saving=false;measure()}
+   job.end("Letter saved");
+   await refresh({afterSave:true})
+  }catch(e){showHint(officeActivity.problem(e,true))}
+  finally{job?.end();saving=false;measure()}
  }
  function close(){
   if(saving)return showHint("Please wait for the save to finish.");
@@ -303,7 +307,7 @@ function openLetter(x,template,makeText,resume=false,source=null){
  template.onchange=()=>{
   if(saving){template.value=storedTemplate;return showHint("Please wait for the save to finish.")}
   if((dirty||editing)&&!confirm("Start a new draft from this template? Unsaved edits will be lost.")){template.value=storedTemplate;return}
-  storedTemplate=template.value;editing=null;caption.value=storedTemplate+" – "+(x.Title||"Draft");undo=[];redo=[];fill(storedTemplate==="Blank letter"?"":makeText());dirty=false;measure()
+  storedTemplate=template.value;editing=null;draftId=crypto.randomUUID();caption.value=storedTemplate+" – "+(x.Title||"Draft");undo=[];redo=[];fill(storedTemplate==="Blank letter"?"":makeText());dirty=false;measure()
  };
  heading.append(E("b","Letter studio"),caption,tool("Word (.docx)",exportDoc),tool("Print / PDF",preview));
  if(mayWrite())heading.append(tool(source?"Save version":"Save draft",storeDraft,source?"Save as a new file version":"Save draft","primary"));
