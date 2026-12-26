@@ -58,7 +58,7 @@ function gridWidth(k){return deskPrefs().widths?.[k]||({Title:390,Email:270,Stat
 function accessibleButton(labelText,text,fn,cls){
  let b=btn(text,fn,cls);b.title=labelText;b.setAttribute("aria-label",labelText);return b
 }
-function prepareGrid(a,tools){
+function prepareGrid(a,tools,searchBar=null){
  const pref=deskPrefs(),selection=()=>deskRows.filter(x=>picked.has(x._id));
  const selectView=opt(["Table","Cards","Kanban","Calendar","Timeline"],mode,"View");
  selectView.setAttribute("aria-label","Register view");selectView.onchange=()=>{mode=selectView.value||"Table";draw()};
@@ -66,16 +66,25 @@ function prepareGrid(a,tools){
  const update=()=>{const n=picked.size;compareBtn.disabled=n<2;compareBtn.textContent=n?"Compare ("+n+")":"Compare";clear.hidden=!n;exportBtn.textContent=n?"CSV ("+n+")":"Export CSV";printBtn.disabled=exportBtn.disabled=!deskRows.length};
  tools.className="desk-tools";tools.append(selectView,btn("Columns",()=>chooseColumns(a)),btn(pref.compact?"Comfortable":"Compact",()=>setLayout({compact:!pref.compact})),clear,compareBtn,exportBtn,printBtn,accessibleButton("Toggle focus mode",document.body.classList.contains("expanded")?"Restore":"⛶ Focus",()=>{document.body.classList.toggle("expanded");draw()}));
  if(filesOnly()&&canCreate())tools.append(btn("Move",()=>moveDocuments(selection())),btn("New folder",()=>edit({type:"Documents",Category:"Folder",Folder:chosenFolder})));
- let top=box("desk-top"),tabs=box("status-tabs"),term=input(deskTerm,"search");term.placeholder="Find in this register";term.setAttribute("aria-label","Find in this register");
+ let top=searchBar||box("desk-top"),tabs=box("status-tabs"),term=searchBar?.querySelector("input")||input(deskTerm,"search");term.placeholder="Find in this register";term.setAttribute("aria-label","Find in this register");
  let local=deskTerm?a.filter(x=>matches(x,deskTerm)):a;
  if(filesOnly()){tabs.className="status-tabs file-tabs";fileTabs(tabs)}else for(let tag of ["","Open","Overdue","Completed","Cancelled",...(local.some(isDoc)?["Files"]:[])]){
  let n=tag?local.filter(x=>statusGroup(x)===tag).length:local.length;
  if(!n&&tag==="Cancelled"&&deskFilter!==tag)continue;
  let b=btn(tag||"All",()=>{deskFilter=tag;deskPosition=0;draw()},tag===deskFilter?"chosen":"");b.append(E("span",n.toLocaleString("en-IN")));tabs.append(b)
  }
- let delay;term.oninput=()=>{clearTimeout(delay);delay=setTimeout(()=>{if(!term.isConnected)return;deskTerm=term.value;let i=term.selectionStart;deskPosition=0;draw();let t=$(".desk-top input");if(t){t.focus();t.setSelectionRange(i,i)}},180)};
- top.append(tabs,term);
- if(focus)top.append(btn("Clear drill-down",()=>go("Master work")));
+ if(!searchBar){
+  let delay;
+  function apply(){
+   clearTimeout(delay);if(!term.isConnected||deskTerm===term.value)return;
+   deskTerm=term.value;deskPosition=0;draw(true)
+  }
+  term.enterKeyHint="search";
+  term.oninput=()=>{clearTimeout(delay);delay=setTimeout(apply,180)};
+  term.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();apply();term.blur()}};
+  top.append(tabs,term);
+  if(focus)top.append(btn("Clear drill-down",()=>go("Master work")))
+ }else top.querySelector(".status-tabs").replaceWith(tabs);
  deskRows=deskFilter?local.filter(x=>statusGroup(x)===deskFilter):local;
  deskCols=deskColumns(a).cols;
  const available=new Set(deskRows.map(x=>x._id));
@@ -83,10 +92,12 @@ function prepareGrid(a,tools){
  update();
  if(mode==="Table"||mode==="Cards"){
  document.body.classList.add("register-screen");
- const extras=Array.from(content.children);
- if(extras.length){let d=E("details",null,"register-extras");d.append(E("summary",view+" reports & tools"),...extras);content.append(d)}
+ const extras=Array.from(content.children).filter(c=>c!==searchBar);
+ if(extras.length){let d=E("details",null,"register-extras");d.append(E("summary",view+" reports & tools"),...extras);if(searchBar)content.prepend(d);else content.append(d)}
  }
- content.append(top,tools);
+ if(!searchBar)content.append(top);
+ content.append(tools);
+ globalThis.officePhone?.tools(top,tools);
  if(!deskRows.length){
  if(filesOnly()){fileEmpty();return false}
  content.append(box("panel empty",E("h2","No matching records"),E("p","Try another status, search term or working area."),btn("Clear filters and search",()=>{f={};go(types.includes(view)?view:"Master work")})));return false
@@ -125,7 +136,7 @@ function renderWindow(a,cols,update){
  const meta=E("small",uniq(isDoc(x)?[x["Document type"],x.Folder]:[x.type,x.Ref,x._source]).join("  ·  "));
  line.append(box("cell pinned",title,meta));
  const badge=E("span",displayValue(x,"Status"),"tag "+statusGroup(x).toLowerCase());
- if(card){line.append(box("card-info",badge,E("b",displayValue(x,"Amount")),E("small",[x["PR number"]&&"PR "+x["PR number"],x["PO number"]&&"PO "+x["PO number"],due(x)||x.Date].filter(Boolean).join("  ·  "))));return line}
+ if(card){line.onclick=e=>{if(!e.target.closest?.("button,input,.lead"))openRecord(x)};line.append(box("card-info",badge,E("b",displayValue(x,"Amount")),E("small",[x["PR number"]&&"PR "+x["PR number"],x["PO number"]&&"PO "+x["PO number"],due(x)||x.Date].filter(Boolean).join("  ·  "))));return line}
  for(let k of cols.slice(1)){
  let v=displayValue(x,k),cell=box("cell"+(k==="Amount"?" amount":""));
  if(k==="Status"){cell.append(badge);if(!p.compact&&x.Stage&&x.Stage!==v)cell.append(E("small",x.Stage))}
@@ -234,11 +245,11 @@ function summaryReport(){
 function deskStart(){
  const side=$("aside"),toggle=$("#menu");
  toggle.title="Toggle navigation";toggle.setAttribute("aria-label","Toggle navigation");
- toggle.onclick=()=>{if(matchMedia("(max-width:960px)").matches)side.classList.toggle("open");else document.body.classList.toggle("folded")};
+ officePhone.start();
  document.addEventListener("keydown",ev=>{
  if(reportOpen){if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="p"){ev.preventDefault();document.querySelector(".print-actions .primary")?.click()}return}
  if(document.querySelector(".writer[open],.file-viewer[open]"))return;
- if(ev.key==="Escape"&&!dialog.open){side.classList.remove("open");document.body.classList.remove("expanded","filter-open")}
+ if(ev.key==="Escape"&&!dialog.open){officePhone.closeDrawer();document.body.classList.remove("expanded","filter-open")}
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="k"&&!dialog.open){ev.preventDefault();$("#search").focus();$("#search").select()}
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="p"){
  const draft=document.querySelector("dialog[open] .draft")||(!dialog.open&&document.querySelector("#content .draft"));

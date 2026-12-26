@@ -72,8 +72,48 @@ try{
   batch.push({name,mimeType:"application/pdf",buffer:await p.pdf()})
  }
 
+ await p.setViewportSize({width:390,height:844});
+ async function checkDismiss(toggle){
+  await p.click(toggle);
+  await waitForState(()=>document.body.classList.contains("drawer-open"));
+  await p.mouse.click(378,205);
+  await waitForState(()=>!document.body.classList.contains("drawer-open")&&!document.querySelector("main").inert);
+  if(await p.getAttribute(toggle,"aria-expanded")!=="false")throw Error("Drawer state did not reset")
+ }
+ await p.goto("https://desk.test/index.html?classic");
+ await checkDismiss("#menuToggle");
  await p.goto("https://desk.test/smart.html");
  await waitForState(()=>typeof admin!=="undefined"&&admin);
+ await checkDismiss("#menu");
+ await p.evaluate(()=>{
+  all=live=Array.from({length:120},(_,i)=>({_id:String(i),type:"PR",Title:"Materials for condensate extraction pumps and valves at Unit 8",Date:"2026-12-26","PR number":String(1000000000+i),Status:"Pending"}));
+  go("Overview");
+  if(document.querySelectorAll(".metric-group").length!==2)throw Error("Missing dashboard controls")
+ });
+ await p.click('.phone-dock [data-page="PR"]');
+ await p.evaluate(()=>{document.querySelector(".viewport").scrollTop=144*65});
+ await waitForState(()=>deskPosition===65);
+ await p.evaluate(()=>{
+  const rows=document.querySelectorAll(".card-view .data-row");
+  if(Math.abs(rows[1].offsetTop-rows[0].offsetTop-144)>1)throw Error("Mobile virtual rows misaligned");
+  for(const el of document.querySelectorAll('input[type="search"]'))if(parseFloat(getComputedStyle(el).fontSize)<16)throw Error("Phone input too small");
+ });
+ await p.fill(".desk-top input","1000000003");
+ await waitForState(()=>deskRows.length===1);
+ await p.evaluate(()=>{if(!document.activeElement.matches(".desk-top input"))throw Error("Typing lost focus")});
+ await p.keyboard.press("Enter");
+ await p.click(".phone-tools");
+ await p.selectOption(".phone-sheet select[aria-label='Register view']","Table");
+ await waitForState(()=>mode==="Table"&&!document.querySelector(".phone-sheet[open]"));
+ await p.fill("#search","pumps");
+ await p.keyboard.press("Enter");
+ await p.setViewportSize({width:320,height:640});
+ await p.evaluate(()=>{
+  if(document.activeElement.id==="search"||document.documentElement.scrollWidth>innerWidth||deskRows.length!==120)throw Error("Narrow screen search failed")
+ });
+ await p.setViewportSize({width:1280,height:820});
+ await p.evaluate(()=>{mode="Table";f={};all=live=[];go("Overview")});
+ console.log("Phone drawer dismissal, search focus, card alignment, navigation and view switch passed.");
  await p.evaluate(()=>{
   const fallback=window.tmRequest;
   window.received=[];

@@ -65,7 +65,7 @@ async function refresh(){
 
 const business=x=>!["Access","Settings"].includes(x.type),find=id=>all.find(x=>x._id===id),matches=(x,q)=>{if(!q)return true;let text=norm(JSON.stringify(x));return q.split("|").some(group=>norm(group).split(/\s+/).every(w=>text.includes(w)||deskAliases.some(a=>norm(a.Title)===w&&a.Options&&text.includes(norm(a.Options)))))};
 function go(t,fn=null){resetDesk();chosenFolder="";favoriteOnly=false;selectedUpload=null;if(importTabs.includes(t)&&canCreate())selectedDivision=writeDivision();
- if(["Notes","Access","Documents","Others",...importTabs].includes(t))f={};view=t;focus=fn;mode=matchMedia("(max-width:650px)").matches?"Cards":"Table";query="";$("#search").value="";$("aside").classList.remove("open");picked.clear();for(let k of ["Status","Equipment","Owner","Vendor","PR number","PO number"])delete f[k];render();scrollTo(0,0);if(t==="Notes"&&!admin)refresh()}
+ if(["Notes","Access","Documents","Others",...importTabs].includes(t))f={};view=t;focus=fn;mode=matchMedia("(max-width:760px)").matches?"Cards":"Table";query="";$("#search").value="";globalThis.officePhone?.closeDrawer();picked.clear();for(let k of ["Status","Equipment","Owner","Vendor","PR number","PO number"])delete f[k];render();globalThis.officePhone?.animateView();scrollTo(0,0);if(t==="Notes"&&!admin)refresh()}
 function filtered(){return sortRows((view==="Recycle bin"?all.filter(x=>x.bin):live).filter(x=>{
  if(view==="Access"||view==="Settings")return x.type===view&&matches(x,query);
  if(!query&&view==="Others"&&!inFolder(x,"Others"))return false;
@@ -79,7 +79,7 @@ function render(){
  const nav=$("nav"),scroll=nav.scrollTop;nav.replaceChildren();
  for(const [g,ts] of Object.entries(groups)){nav.append(E("small",g));for(let t of ts)if(t==="Access"?plans.owner():admin||(!["Recycle bin","History","Settings"].includes(t)&&(!importTabs.includes(t)||canWrite()))){const b=btn(t,()=>go(t),view===t?"active":"");b.setAttribute("data-tab",t);if(view===t)b.setAttribute("aria-current","page");nav.append(b)}}fileSections(nav);nav.scrollTop=scroll;
  const title=query?"Search results":view==="Documents"&&chosenFolder?chosenFolder:view,h=$("#heading");h.replaceChildren(box("",E("div",view==="Access"?"Owner only":(f.Division||"All divisions")+"   /   "+(f["Sub-division"]||"All sub-divisions"),"cap"),E("h1",title)),btn("Refresh",refresh));
- if(view==="Overview"&&!query)h.append(btn("Print summary",summaryReport));if(!["Access","Notes","Templates","Add files","PDF import","Settings","History","Excel import"].includes(view))h.append(btn("Filters",()=>document.body.classList.toggle("filter-open"),"mobile-filters"));
+ if(view==="Overview"&&!query)h.append(btn("Print summary",summaryReport));if(!["Access","Notes","Templates","Add files","PDF import","Settings","History","Excel import"].includes(view))h.append(btn("Filters",e=>e.currentTarget.setAttribute("aria-expanded",String(document.body.classList.toggle("filter-open"))),"mobile-filters"));
  if(view!=="Access")fileHeader(h);
  if(canCreate()&&![...procurement.tabs,"Access","Notes","Templates","Others","Add files","Documents","PDF import"].includes(view))h.append(btn("+ New "+({Indents:"indent",Estimates:"estimate","Master work":"work",Actions:"action",Invoices:"invoice",Meetings:"meeting",Documents:"document"}[view]||(types.includes(view)?view:"work")),()=>edit({type:types.includes(view)?view:"Master work"}),"primary"));
  const filters=$("#filters");filters.replaceChildren();if(!["Notes","Settings","Access","History","Templates","Excel import","Add files","PDF import"].includes(view)){
@@ -87,10 +87,13 @@ function render(){
  let s=opt([...({"Division":admin?["TM&CAM"]:uniq([...recordDivisions,...readDivisions]),"Sub-division":["Water System","Unassigned","SD-I","SD-II","SD-III","SD-IV"],FY:Array.from({length:6},(_,i)=>fy((+today().slice(0,4)-2+i)+"-04-01"))})[k],...values(k)],f[k],"All "+(k==="FY"?"financial years":k.toLowerCase()+"s"));s.title=k;s.setAttribute("aria-label",k);s.onchange=()=>{deskPosition=0;f[k]=s.value;render()};filters.append(s)}
  filters.append(btn("More filters",()=>{let controls={};let g=box("fields");for(let k of ["Section","Unit","Equipment","Owner","PR number","PO number","Vendor","Status","From","To"]){let s=controls[k]=["From","To"].includes(k)?input(f[k],"date"):opt(values(k),f[k],"Any");g.append(label(k,s))}modal("Filter work",g,btn("Apply filters",()=>{for(let k in controls)f[k]=controls[k].value;dialog.close();deskPosition=0;render()},"primary"))}),btn("Reset all",()=>{f={};go(view==="Overview"?"Overview":types.includes(view)||procurement.tabs.includes(view)?view:"Master work")}),btn("Saved views",saved));for(let [k,v] of Object.entries(f))if(v&&!["Division","Sub-division","FY"].includes(k))filters.append(btn(k+" · "+v+" ×",()=>{delete f[k];render()},"chip"))
  }
+ globalThis.officePhone?.heading(h);
  draw()
 }
-function draw(){
- cleanDesk();let a=filtered();content.replaceChildren();
+function draw(keepSearch=false){
+ const searchBar=keepSearch===true?$(".desk-top"):null;
+ cleanDesk();let a=filtered();
+ if(searchBar){for(const child of Array.from(content.children))if(child!==searchBar)child.remove()}else content.replaceChildren();
  if(!query&&!focus){
  if(view==="Notes")return plans.board();
  if(view==="Access")return plans.users();
@@ -110,7 +113,7 @@ function draw(){
  if(view==="Excel import"&&canWrite())return excel();
  if(view==="History")return batches();
  }
- if(!prepareGrid(a,row()))return;
+ if(!prepareGrid(a,row(),searchBar))return;
  a=deskRows;
  if(mode==="Kanban"||mode==="Calendar"){let board=box("board");for(let [k,items] of Object.entries(Object.groupBy(a,x=>mode==="Kanban"?x.Stage||x.Status||"Pending":due(x)||x.Date||"Unscheduled")).sort()){let c=box("col",E("b",k+" · "+items.length));items.forEach(x=>c.append(btn(name(x),()=>detail(x),late(x)?"bad":"")));board.append(c)}content.append(board);return}
  if(mode==="Timeline"){let times=a.flatMap(x=>[x["Planned start"]||x.Date,due(x)]).filter(d=>Number.isFinite(Date.parse(d))).sort(),start=times[0],span=days(times.at(-1),start)+1;let d=box("panel",E("h2",(start||"No dates")+" — "+(times.at(-1)||"")));for(let x of a){let l=x["Planned start"]||x.Date,r=due(x),b=btn(name(x)+" · "+(l||"?")+" → "+(r||"?"),()=>detail(x),"plain"),bar=box("");bar.style.cssText="height:8px;border-radius:8px;background:#229688;margin-left:"+100*days(l,start)/span+"%;width:"+100*(days(r,l)+1)/span+"%";d.append(b);if(days(r,l)>=0)d.append(bar)}content.append(d);return}
@@ -137,6 +140,7 @@ function dashboard(a){
  let charts=box("pair");content.append(charts);
  for(let [title,t,k,v] of [["Monthly PR","PR","Month"],["Order value","PO","Month","Amount"],["Failure trend","Failures","Month"],["Delayed orders by vendor","PO","Vendor"],["Workload","","Section"],["Completion","","Month"],["Ageing","","Age"],["Annual payments","Invoices","FY","Net payable amount"],["AMC spend","AMC","FY","Amount paid"],["Budget allocation","Budget","FY","Original allocation"],["Actual spend","Budget","FY","Actual expenditure"]]){
  let el=box("panel bars",E("h2",title));charts.append(el);bars(el,a.filter(x=>(!t||x.type===t)&&(k==="Vendor"?late(x):title==="Completion"?done(x):title==="Annual payments"?!!x["Payment date"]:t||active(x))),x=>k==="Month"?(title==="Completion"?x["Actual completion"]||x["Completion date"]||x["Payment date"]:x.Date)?.slice(0,7)||"Undated":k==="Age"?[7,15,30,60,90].find(n=>days(x["Pending since"]||x.Date)<=n)||"90+ / unknown":x[k]||"Unassigned",v)}
+ globalThis.officePhone?.overview();
 }
 
 const lineKeys=["Item","Code","Description","Make","Model","Part","Drawing","Specification","Quantity","Unit","Rate","Received","Stock","Pending order","Previous rate"];
@@ -449,8 +453,8 @@ function assistant(){
  let results=a.filter(fn);out.replaceChildren(E("p",results.length+" sources · current filters apply"),...results.map(x=>box("",btn(name(x),()=>detail(x),"plain"),E("small",[x.type,x.Ref,x.Equipment,x.Status,due(x)].filter(Boolean).join(" · ")))))}
  q.onkeydown=e=>{if(e.key==="Enter")ask()};modal("Ask office",E("p","Rule-based shortcuts and keyword search · No external AI, live SAP or eOffice connection."),row(...suggestions.map(v=>btn(v,()=>{q.value=v;ask()}))),row(q,btn("Search",ask,"primary")),out);q.focus()
 }
-$("#menu").onclick=()=>$("aside").classList.toggle("open");$("#assist").onclick=assistant;$("#exit").onclick=()=>{for(let k of ["adminToken","loggedUser","isAdmin","rememberToken"])localStorage.removeItem(k);location.assign("login.html")};
-$("#search").oninput=e=>{resetDesk();query=e.target.value;focus=null;picked.clear();if(query&&["Settings","Access","Recycle bin","Notes"].includes(view))view="Master work";render()};
+$("#assist").onclick=assistant;$("#exit").onclick=()=>{for(let k of ["adminToken","loggedUser","isAdmin","rememberToken"])localStorage.removeItem(k);location.assign("login.html")};
+$("#search").oninput=e=>{resetDesk();if(!query&&matchMedia("(max-width:760px)").matches)mode="Cards";query=e.target.value;focus=null;picked.clear();if(query&&["Settings","Access","Recycle bin","Notes"].includes(view))view="Master work";render()};
 deskStart();
 window.addEventListener("beforeunload",protectQueue);
 window.addEventListener("focus",()=>{if(!admin&&!importTabs.includes(view)&&!busy&&!query&&!document.querySelector("dialog[open]"))refresh()});

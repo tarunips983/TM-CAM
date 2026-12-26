@@ -84,8 +84,7 @@ function showView(){
   el("filter").replaceChildren();
   const division=params.get("division")||"";
   selectOptions(el("divisionFilter"),[[division,division]]);
-  el("nav").classList.remove("menu-open");
-  el("menuToggle").setAttribute("aria-expanded","false");
+  officePhone.closeDrawer();
   render();
 }
 function render(){
@@ -244,10 +243,7 @@ function templates(){const texts={"Material justification":"Procurement of [mate
   for(const [title,text] of Object.entries(texts)){const p=node("section");p.append(node("h2",title),node("p",text,"template"),button("Copy text",async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(text);b.textContent="Copied";}catch{b.textContent="Select the text above to copy";}}));el("extra").append(p);}
 }
 if(signedIn){el("account").textContent="Sign out";el("account").onclick=()=>{["adminToken","loggedUser","isAdmin","rememberToken","savedToken"].forEach(k=>localStorage.removeItem(k));};}
-el("menuToggle").onclick=()=>{
-  const open=el("nav").classList.toggle("menu-open");
-  el("menuToggle").setAttribute("aria-expanded",String(open));
-};
+officePhone.classic();
 el("lookup").onclick=openLookup;
 el("search").oninput=el("filter").onchange=el("divisionFilter").onchange=()=>{page=1;rows();};el("refresh").onclick=refresh;window.onhashchange=showView;showView();if(signedIn)refresh();
 
